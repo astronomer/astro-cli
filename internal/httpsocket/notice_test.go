@@ -70,7 +70,7 @@ func TestNoticeOnceOnFirstConnection(t *testing.T) {
 			}
 			return ""
 		}
-		require.NoError(t, Install(getenv, func(s string) { noted = append(noted, s) }))
+		require.NoError(t, Install(getenv, func(s string) { noted = append(noted, s) }, nil))
 		require.NoError(t, do(t, http.DefaultTransport, "https://api.astronomer.io/v1/x"))
 		<-got
 		assert.Equal(t, []string{path}, noted)

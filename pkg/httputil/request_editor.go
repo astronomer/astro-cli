@@ -95,8 +95,8 @@ func statusError(httpResp *http.Response, body []byte) *StatusError {
 }
 
 // unlinkedSubdomain reports the domain that refused a request because the
-// user is not in its database yet. A login is shared by every subdomain on its
-// tenant (domainutil.SplitSubdomain), but each has a database of its own and
+// user is not in its database yet. A login is shared by every domain on its
+// tenant, but a domain served from <label>.api.<rest> has a database of its own and
 // answers 403 "oauth_user with id … is forbidden" until a login there creates
 // the user.
 func unlinkedSubdomain(httpResp *http.Response, message string) (string, bool) {
@@ -104,7 +104,7 @@ func unlinkedSubdomain(httpResp *http.Response, message string) (string, bool) {
 		!strings.HasPrefix(message, "oauth_user with id ") || !strings.HasSuffix(message, " is forbidden") {
 		return "", false
 	}
-	return domainutil.SubdomainOfAPIHost(httpResp.Request.URL.Hostname())
+	return domainutil.DomainOfAPIHost(httpResp.Request.URL.Hostname())
 }
 
 // NewRequestEditorFn returns a request editor that sets auth headers and the

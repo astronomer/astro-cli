@@ -25,6 +25,7 @@ func (s *CmdSuite) TestContextSwitch() {
 
 	s.Run("an Astro domain or short name goes through the saved login", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
+		s.savedAstro("foo.example.com", "env12345.foo.example.com")
 		tests := map[string]string{
 			"prod":                     "astronomer.io",
 			"foo.example.com":          "foo.example.com",
@@ -64,7 +65,7 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 	// foo.example.com row 2, sorted by domain.
 	setup := func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
-		dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}
+		dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com", APIHost: "api.foo.example.com"}
 		s.Require().NoError(dev.SetContext())
 		got = ""
 	}

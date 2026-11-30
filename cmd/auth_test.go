@@ -93,6 +93,7 @@ func (s *CmdSuite) TestLoginSignup() {
 
 	// The config holds a context for astronomer.io and none for foo.example.com.
 	const knownDomain, newDomain = "astronomer.io", "foo.example.com"
+	s.detectsAstro(newDomain)
 
 	signup, signin = true, false
 	s.NoError(login([]string{knownDomain}, nil, buf))
@@ -144,6 +145,7 @@ func (s *CmdSuite) TestLoginShortNames() {
 		s.Fail("a short name went to APC login", domain)
 		return nil
 	}
+	s.detectsAstro("foo.example.com", "env12345.foo.example.com")
 	tests := map[string]string{
 		"prod":                     "astronomer.io",
 		"foo.example.com":          "foo.example.com",
@@ -153,6 +155,35 @@ func (s *CmdSuite) TestLoginShortNames() {
 		s.NoError(login([]string{name}, nil, new(bytes.Buffer)))
 		s.Equal(want, got, name)
 	}
+	s.Equal("api.foo.example.com", config.SavedAPIHost("foo.example.com"), "the login saves the API host it found")
+	s.Empty(config.SavedAPIHost("astronomer.io"), "astronomer.io needs none")
+}
+
+// A domain whose Astro API does not answer logs in to APC, and a domain with
+// a context already is not asked again.
+func (s *CmdSuite) TestLoginToADomainWithNoAstroAPIIsAPC() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	var asked []string
+	previous := detectAPIHost
+	s.T().Cleanup(func() { detectAPIHost = previous })
+	detectAPIHost = func(domain string) (string, bool) {
+		asked = append(asked, domain)
+		return "", false
+	}
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
+		s.Fail("an APC domain went to Astro login", domain)
+		return nil
+	}
+	var got string
+	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
+		got = domain
+		return (&config.Context{Domain: domain}).SetContext()
+	}
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal("apc.example.net", got)
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal([]string{"apc.example.net"}, asked, "a saved APC context is not probed again")
+	s.Empty(config.SavedAPIHost("apc.example.net"))
 }
 
 // A domain that is not a host alone is refused as a usage error before either
@@ -355,6 +386,8 @@ func (s *CmdSuite) TestLogoutExpandsShortNames() {
 		s.Fail("a short name must not reach the APC logout", domain)
 		return nil
 	}
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	s.savedAstro("foo.example.com", "env41523.foo.example.com")
 
 	for short, host := range map[string]string{"prod": "astronomer.io", "foo.example.com": "foo.example.com", "env41523.foo.example.com": "env41523.foo.example.com"} {
 		s.NoError(logout([]string{short}, io.Discard))

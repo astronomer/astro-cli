@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"io"
 
 	"github.com/astronomer/astro-cli/pkg/domainutil"
@@ -55,5 +56,9 @@ func (c *Context) GetPublicRESTAPIURL(version string) string {
 		return CFG.AstroLocalCoreURL.GetString() + "/" + version
 	}
 
-	return domainutil.GetURLToEndpoint(apiProtocol(), domainutil.FormatDomain(c.Domain), version)
+	domain := domainutil.FormatDomain(c.Domain)
+	if host := cmp.Or(c.APIHost, SavedAPIHost(domain)); host != "" {
+		return domainutil.URLOnHost(apiProtocol(), host, version)
+	}
+	return domainutil.GetURLToEndpoint(apiProtocol(), domain, version)
 }

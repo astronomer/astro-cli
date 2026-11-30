@@ -2,11 +2,13 @@ package cmd
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/astronomer/astro-cli/config"
 	testUtil "github.com/astronomer/astro-cli/pkg/testing"
 )
 
@@ -16,6 +18,28 @@ type CmdSuite struct {
 
 func TestCmd(t *testing.T) {
 	suite.Run(t, new(CmdSuite))
+}
+
+// detectsAstro makes a login's probe find the Astro API of each domain given,
+// at api.<domain>, for the rest of the test.
+func (s *CmdSuite) detectsAstro(domains ...string) {
+	previous := detectAPIHost
+	s.T().Cleanup(func() { detectAPIHost = previous })
+	detectAPIHost = func(domain string) (string, bool) {
+		if slices.Contains(domains, domain) {
+			return "api." + domain, true
+		}
+		return "", false
+	}
+}
+
+// savedAstro saves a context for each domain given with its Astro API host,
+// as a login to it would.
+func (s *CmdSuite) savedAstro(domains ...string) {
+	for _, d := range domains {
+		c := config.Context{Domain: d, APIHost: "api." + d}
+		s.Require().NoError(c.SetContext())
+	}
 }
 
 func executeCommandC(args ...string) (c *cobra.Command, output string, err error) {

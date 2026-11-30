@@ -2317,7 +2317,7 @@ func DeploymentURLOn(domain, deploymentID, workspaceID string) string {
 	if domain == domainutil.LocalDomain {
 		return domain + ":5000/" + workspaceID + "/deployments/" + deploymentID
 	}
-	_, domain = domainutil.SplitSubdomain(domain)
+	domain = domainutil.APIHostBase(config.APIHostFor(domain))
 	return "cloud." + domain + "/" + workspaceID + "/deployments/" + deploymentID
 }
 

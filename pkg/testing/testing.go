@@ -26,6 +26,15 @@ const (
 	ErrorReturningContext = "error"
 )
 
+// testAPIHosts are the saved Astro API hosts of the test platforms whose
+// domain is not astronomer.io.
+var testAPIHosts = map[string]string{
+	CloudFooPlatform: "api.foo.example.com",
+	CloudBarPlatform: "api.bar.example.com",
+	CloudBazPlatform: "api.baz.example.com",
+	CloudSubdomain:   "env1234.api.foo.example.com",
+}
+
 var perm os.FileMode = 0o600
 
 // RoundTripFunc
@@ -95,6 +104,11 @@ disable_env_objects: false
 		testConfig = strings.Replace(testConfig, "context: error", "context: ", 1)
 	default:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
+	}
+	// The test domains other than astronomer.io are Astro ones the way a real
+	// login to one makes them: with the API host it found saved.
+	if host, ok := testAPIHosts[platform]; ok {
+		testConfig = strings.Replace(testConfig, "    token: token\n", "    token: token\n    api_host: "+host+"\n", 1)
 	}
 	cfg := []byte(testConfig)
 	return cfg

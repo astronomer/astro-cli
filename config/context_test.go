@@ -28,6 +28,21 @@ local:
 	s.EqualError(err, "no context set; run astro login and try again")
 }
 
+// The API host a login saved outlives a rewrite of its context that does not
+// name one, and only contexts with one are listed.
+func (s *Suite) TestAPIHostIsKept() {
+	initTestConfig()
+	c := Context{Domain: "foo.example.com", APIHost: "api.foo.example.com"}
+	s.NoError(c.SetContext())
+	s.NoError((&Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}).SetContext())
+	s.Equal("api.foo.example.com", SavedAPIHost("foo.example.com"))
+	s.Equal("api.foo.example.com", APIHostFor("foo.example.com"))
+	s.Equal("api.bar.example.com", APIHostFor("bar.example.com"), "a domain with none saved is api.<domain>")
+	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetContext())
+	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetAPIHost("env1.api.foo.example.com"))
+	s.Equal([]string{"api.foo.example.com", "env1.api.foo.example.com"}, SavedAPIHosts())
+}
+
 func (s *Suite) TestPrintContext() {
 	defer input.ForceTerminalWriters()() // pins the layout a person reads; the piped form has its own test
 	fs := afero.NewMemMapFs()

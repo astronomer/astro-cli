@@ -69,7 +69,7 @@ func main() {
 // redirect from https to plain http, which Go would send its Authorization
 // header along.
 func installTransport(getenv func(string) string, notice func(socket string)) error {
-	if err := httpsocket.Install(getenv, notice); err != nil {
+	if err := httpsocket.Install(getenv, notice, config.SavedAPIHosts); err != nil {
 		return err
 	}
 	http.DefaultTransport = httputil.RefuseDowngrades(http.DefaultTransport)

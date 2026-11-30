@@ -12,9 +12,7 @@ import (
 	"github.com/astronomer/astro-cli/pkg/input"
 )
 
-var (
-	contextDeleteWarnMsg = "Delete the current context %s?"
-)
+var contextDeleteWarnMsg = "Delete the current context %s?"
 
 // ContextExists checks to see if context exist in config
 func Exists(domain string) bool {
@@ -221,22 +219,22 @@ func IsCloudDomain(domain string) bool {
 	return false
 }
 
-// isAstroHost reports whether domain is an Astro domain (domainutil.IsAstroDomain)
-// as someone might write it: with https:// in front, a trailing slash, or the
-// cloud UI's host (cloud.<domain>, or <label>.cloud.<parent> for a subdomain).
+// isAstroHost reports whether domain is astronomer.io, or a domain astro login
+// found the Astro API of and saved, as someone might write it: with https:// in
+// front, a trailing slash, or the cloud UI's host (cloud.<domain>, or
+// <label>.cloud.<rest> for <label>.<rest>).
 func isAstroHost(domain string) bool {
-	d := strings.TrimSuffix(strings.TrimPrefix(domain, "https://"), "/")
-	if domainutil.IsAstroDomain(d) {
-		return true
+	d := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(domain, "https://"), "/"))
+	candidates := []string{d}
+	if rest, ok := strings.CutPrefix(d, "cloud."); ok {
+		candidates = append(candidates, rest)
 	}
-	if rest, ok := strings.CutPrefix(d, "cloud."); ok && domainutil.IsAstroDomain(rest) {
-		return true
+	if label, rest, ok := strings.Cut(d, ".cloud."); ok && !strings.Contains(label, ".") {
+		candidates = append(candidates, label+"."+rest)
 	}
-	if sub, rest, ok := strings.Cut(d, "."); ok {
-		if parent, ok := strings.CutPrefix(rest, "cloud."); ok {
-			if s, _ := domainutil.SplitSubdomain(sub + "." + parent); s != "" {
-				return true
-			}
+	for _, c := range candidates {
+		if c == domainutil.DefaultDomain || config.SavedAPIHost(c) != "" {
+			return true
 		}
 	}
 	return false

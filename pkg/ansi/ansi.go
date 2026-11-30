@@ -47,11 +47,6 @@ func Green(text string) string {
 	return color.Green(input.Lines(text)).String()
 }
 
-// Cyan returns text colored blue
-func Cyan(text string) string {
-	return color.Cyan(input.Lines(text)).String()
-}
-
 func shouldUseColors() bool {
 	return shouldColor(IsOutputTerminal)
 }

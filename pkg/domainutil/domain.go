@@ -2,9 +2,6 @@ package domainutil
 
 import (
 	"fmt"
-	"os"
-	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -13,20 +10,9 @@ const (
 	LocalDomain   = "localhost"
 )
 
-// CloudDomainsEnv lists Astro domains beyond astronomer.io, comma-separated.
-// An entry is a domain, whose API is api.<domain>, or *.<domain>, which makes
-// each one-label subdomain <label>.<domain> a domain of its own, whose API is
-// <label>.api.<domain>.
-const CloudDomainsEnv = "ASTRO_CLOUD_DOMAINS"
-
-var (
-	environmentShortNames = map[string]string{
-		"prod": DefaultDomain,
-	}
-
-	// label is one DNS label.
-	label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-)
+var environmentShortNames = map[string]string{
+	"prod": DefaultDomain,
+}
 
 // ExpandShortName turns the short name of an Astronomer environment into its
 // host. Any other name comes back unchanged.
@@ -37,70 +23,38 @@ func ExpandShortName(name string) string {
 	return name
 }
 
-// CloudDomains reads CloudDomainsEnv: the domains it lists, and the parents
-// it lists as *.<parent>.
-func CloudDomains() (domains, parents []string) {
-	return ParseCloudDomains(os.Getenv(CloudDomainsEnv))
-}
-
-// ParseCloudDomains splits a CloudDomainsEnv value into domains and parents.
-func ParseCloudDomains(raw string) (domains, parents []string) {
-	for _, entry := range strings.Split(raw, ",") {
-		entry = strings.ToLower(strings.TrimSpace(entry))
-		if parent, ok := strings.CutPrefix(entry, "*."); ok {
-			if parent != "" {
-				parents = append(parents, parent)
-			}
-			continue
-		}
-		if entry != "" {
-			domains = append(domains, entry)
-		}
-	}
-	return domains, parents
-}
-
-// IsAstroDomain reports whether domain is astronomer.io or one that
-// CloudDomainsEnv lists.
-func IsAstroDomain(domain string) bool {
+// APIHostCandidates are the hosts the Astro API of domain may be served on:
+// api.<domain>, and for a domain of more than two labels, <label>.api.<rest>,
+// the API of a domain that is one label below another.
+func APIHostCandidates(domain string) []string {
 	domain = strings.ToLower(domain)
-	if domain == DefaultDomain {
-		return true
+	hosts := []string{"api." + domain}
+	if first, rest, ok := strings.Cut(domain, "."); ok && strings.Contains(rest, ".") {
+		hosts = append(hosts, first+".api."+rest)
 	}
-	domains, _ := CloudDomains()
-	if slices.Contains(domains, domain) {
-		return true
-	}
-	sub, _ := SplitSubdomain(domain)
-	return sub != ""
+	return hosts
 }
 
-// SplitSubdomain splits a domain that is a one-label subdomain of a parent
-// CloudDomainsEnv lists into that label and the parent. Any other domain
-// comes back whole, with an empty label.
-func SplitSubdomain(domain string) (sub, parent string) {
-	_, parents := CloudDomains()
-	first, rest, ok := strings.Cut(strings.ToLower(domain), ".")
-	if !ok || first == "api" || first == "cloud" || !label.MatchString(first) || !slices.Contains(parents, rest) {
-		return "", domain
+// APIHostBase is the domain an API host sits under: what follows "api." in
+// it. api.<d> and <label>.api.<d> are both under <d>.
+func APIHostBase(host string) string {
+	if rest, ok := strings.CutPrefix(host, "api."); ok {
+		return rest
 	}
-	return first, rest
+	if _, rest, ok := strings.Cut(host, ".api."); ok {
+		return rest
+	}
+	return host
 }
 
-// SubdomainOfAPIHost returns the domain whose API an API host serves, when
-// that domain is a subdomain SplitSubdomain splits: <label>.api.<parent>
-// serves <label>.<parent>.
-func SubdomainOfAPIHost(host string) (string, bool) {
-	_, parents := CloudDomains()
-	first, rest, ok := strings.Cut(strings.ToLower(host), ".")
-	if !ok || !label.MatchString(first) {
+// DomainOfAPIHost is the domain an API host of the form <label>.api.<d>
+// serves: <label>.<d>. An api.<d> host is not of that form.
+func DomainOfAPIHost(host string) (string, bool) {
+	label, rest, ok := strings.Cut(strings.ToLower(host), ".api.")
+	if !ok || label == "" || strings.Contains(label, ".") || rest == "" {
 		return "", false
 	}
-	parent, ok := strings.CutPrefix(rest, "api.")
-	if !ok || !slices.Contains(parents, parent) {
-		return "", false
-	}
-	return first + "." + parent, true
+	return label + "." + rest, true
 }
 
 func FormatDomain(domain string) string {
@@ -119,8 +73,10 @@ func GetURLToEndpoint(protocol, domain, endpoint string) string {
 	if domain == LocalDomain {
 		return fmt.Sprintf("%s://%s:8888/%s", "http", domain, endpoint)
 	}
-	if sub, parent := SplitSubdomain(domain); sub != "" {
-		return fmt.Sprintf("%s://%s.api.%s/%s", protocol, sub, parent, endpoint)
-	}
 	return fmt.Sprintf("%s://api.%s/%s", protocol, domain, endpoint)
+}
+
+// URLOnHost is the URL of endpoint on an API host.
+func URLOnHost(protocol, host, endpoint string) string {
+	return fmt.Sprintf("%s://%s/%s", protocol, host, endpoint)
 }

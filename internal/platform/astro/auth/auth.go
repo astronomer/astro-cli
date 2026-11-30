@@ -494,7 +494,7 @@ func bootstrapOrganization() error {
 	if err != nil {
 		return err
 	}
-	addr := domainutil.GetURLToEndpoint("https", c.Domain, "private/v1alpha1/create-organization-and-workspace")
+	addr := domainutil.URLOnHost("https", config.APIHostFor(c.Domain), "private/v1alpha1/create-organization-and-workspace")
 	doOptions := &httputil.DoOptions{
 		Context: http_context.Background(),
 		Headers: map[string]string{
@@ -917,12 +917,45 @@ func Logout(domain string, out io.Writer) error {
 	return nil
 }
 
+// detectTimeout bounds each request DetectAPIHost makes, so a domain whose
+// candidate hosts never answer (an APC install behind a firewall) costs its
+// login a few seconds at most.
+const detectTimeout = 5 * time.Second
+
+// DetectAPIHost finds the host of the Astro API that serves domain, for a
+// domain other than astronomer.io: the first of domainutil.APIHostCandidates
+// that answers the login configuration request with a configuration. No
+// token is sent. false means none did, and domain is not an Astro domain.
+func DetectAPIHost(domain string) (string, bool) {
+	for _, host := range domainutil.APIHostCandidates(domain) {
+		ctx, cancel := http_context.WithTimeout(http_context.Background(), detectTimeout)
+		res, err := httpClient.Do(&httputil.DoOptions{
+			Context: ctx,
+			Headers: map[string]string{"X-Astro-Client-Identifier": "cli"},
+			Path:    domainutil.URLOnHost("https", host, astroauth.AuthConfigEndpoint),
+			Method:  http.MethodGet,
+		})
+		if err != nil {
+			cancel()
+			continue
+		}
+		var c Config
+		ok := res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&c) == nil && c.ClientID != "" && c.DomainURL != ""
+		res.Body.Close()
+		cancel()
+		if ok {
+			return host, true
+		}
+	}
+	return "", false
+}
+
 func FetchDomainAuthConfig(domain string) (Config, error) {
 	if !context.IsCloudDomain(domain) {
 		return Config{}, errors.New("invalid domain for Astro login; to log in to APC, switch context with astro context switch")
 	}
 
-	addr := domainutil.GetURLToEndpoint("https", domain, astroauth.AuthConfigEndpoint)
+	addr := domainutil.URLOnHost("https", config.APIHostFor(domain), astroauth.AuthConfigEndpoint)
 
 	ctx := http_context.Background()
 	doOptions := &httputil.DoOptions{

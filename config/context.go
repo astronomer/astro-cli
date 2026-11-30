@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -44,6 +45,10 @@ type Context struct {
 	UserEmail           string `mapstructure:"user_email"`
 	AuthDomain          string `mapstructure:"auth_domain"`
 	AuthClientID        string `mapstructure:"auth_client_id"`
+	// APIHost is the host of the Astro API for a domain other than
+	// astronomer.io, which astro login found and saved. A context with one is
+	// an Astro context.
+	APIHost string `mapstructure:"api_host"`
 }
 
 var loginFields = []string{"token", "refreshtoken", "expiresin", "user_email"}
@@ -206,6 +211,10 @@ func (c *Context) SetContext() error {
 		"user_email":           c.UserEmail,
 		"auth_domain":          c.AuthDomain,
 		"auth_client_id":       c.AuthClientID,
+	}
+	// A context rewritten without the API host keeps the one login found.
+	if apiHost := cmp.Or(c.APIHost, stringField(saved, "api_host")); apiHost != "" {
+		context["api_host"] = apiHost
 	}
 
 	viperHome.Set(contextsKey+"."+key, context)
@@ -386,6 +395,48 @@ func contextTenant(cKey string) (authDomain, authClientID string) {
 	authDomain, _ = ctxMap["auth_domain"].(string)
 	authClientID, _ = ctxMap["auth_client_id"].(string)
 	return authDomain, authClientID
+}
+
+// SetAPIHost records the host of this context's Astro API, which makes it an
+// Astro context.
+func (c *Context) SetAPIHost(host string) error {
+	cKey, err := c.GetContextKey()
+	if err != nil {
+		return err
+	}
+	putContextField(cKey, "api_host", host)
+	return saveConfig(viperHome, HomeConfigFile)
+}
+
+// SavedAPIHost is the Astro API host saved for domain, or "" when there is
+// none: domain is astronomer.io, not an Astro domain, or not logged in to.
+func SavedAPIHost(domain string) string {
+	c := Context{Domain: domain}
+	cKey, err := c.GetContextKey()
+	if err != nil {
+		return ""
+	}
+	return stringField(viperHome.GetStringMap(contextsKey+"."+cKey), "api_host")
+}
+
+// SavedAPIHosts are the Astro API hosts astro login saved, one per context
+// that has one.
+func SavedAPIHosts() []string {
+	var hosts []string
+	contexts, _ := viperHome.AllSettings()[contextsKey].(map[string]interface{})
+	for key := range contexts {
+		if host := stringField(viperHome.GetStringMap(contextsKey+"."+key), "api_host"); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	slices.Sort(hosts)
+	return hosts
+}
+
+// APIHostFor is the host of domain's Astro API: the one login saved, else
+// api.<domain>.
+func APIHostFor(domain string) string {
+	return cmp.Or(SavedAPIHost(domain), "api."+domain)
 }
 
 // SetAuthTenant records the identity provider tenant that issues this

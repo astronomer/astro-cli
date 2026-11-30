@@ -40,7 +40,7 @@ func decodeOne[T any](s *CmdSuite, stdout string) T {
 // foo.example.com beside it.
 func (s *CmdSuite) savedContexts() {
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
-	dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}
+	dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com", APIHost: "api.foo.example.com"}
 	s.Require().NoError(dev.SetContext())
 }
 
