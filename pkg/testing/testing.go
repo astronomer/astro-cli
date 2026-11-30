@@ -26,15 +26,13 @@ const (
 	ErrorReturningContext = "error"
 )
 
-// CloudDomains is the ASTRO_CLOUD_DOMAINS every test binary that imports this
-// package runs with: the test domains that count as Astro domains beside
-// astronomer.io.
-const CloudDomains = "foo.example.com,bar.example.com,baz.example.com,*.foo.example.com"
-
-func init() {
-	if err := os.Setenv("ASTRO_CLOUD_DOMAINS", CloudDomains); err != nil {
-		panic(err)
-	}
+// testAPIHosts are the saved Astro API hosts of the test platforms whose
+// domain is not astronomer.io.
+var testAPIHosts = map[string]string{
+	CloudFooPlatform: "api.foo.example.com",
+	CloudBarPlatform: "api.bar.example.com",
+	CloudBazPlatform: "api.baz.example.com",
+	CloudSubdomain:   "env1234.api.foo.example.com",
 }
 
 var perm os.FileMode = 0o600
@@ -106,6 +104,11 @@ disable_env_objects: false
 		testConfig = strings.Replace(testConfig, "context: error", "context: ", 1)
 	default:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
+	}
+	// The test domains other than astronomer.io are Astro ones the way a real
+	// login to one makes them: with the API host it found saved.
+	if host, ok := testAPIHosts[platform]; ok {
+		testConfig = strings.Replace(testConfig, "    token: token\n", "    token: token\n    api_host: "+host+"\n", 1)
 	}
 	cfg := []byte(testConfig)
 	return cfg

@@ -21,6 +21,43 @@ func (s *CmdSuite) TestAuthRootCommand() {
 	s.Contains(output, "Authenticate to Astro or APC")
 }
 
+// A login to a domain it has no context for asks the domain whether it serves
+// the Astro API. One that does is saved with its API host and logs in to
+// Astro; one that does not logs in to APC and is not asked again.
+func (s *CmdSuite) TestLoginFindsAnAstroDomain() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	var asked []string
+	previous := detectAPIHost
+	s.T().Cleanup(func() { detectAPIHost = previous })
+	detectAPIHost = func(domain string) (string, bool) {
+		asked = append(asked, domain)
+		if domain == "env1.foo.example.com" {
+			return "env1.api.foo.example.com", true
+		}
+		return "", false
+	}
+	var astro, apc []string
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink bool) error {
+		astro = append(astro, domain)
+		return nil
+	}
+	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
+		apc = append(apc, domain)
+		return (&config.Context{Domain: domain}).SetContext()
+	}
+
+	buf := new(bytes.Buffer)
+	s.NoError(login(&cobra.Command{}, []string{"env1.foo.example.com"}, nil, buf))
+	s.NoError(login(&cobra.Command{}, []string{"apc.example.net"}, nil, buf))
+	s.NoError(login(&cobra.Command{}, []string{"apc.example.net"}, nil, buf))
+	s.NoError(login(&cobra.Command{}, []string{"astronomer.io"}, nil, buf))
+
+	s.Equal([]string{"env1.foo.example.com", "astronomer.io"}, astro)
+	s.Equal([]string{"apc.example.net", "apc.example.net"}, apc)
+	s.Equal([]string{"env1.foo.example.com", "apc.example.net"}, asked, "astronomer.io and a saved context are never asked")
+	s.Equal("env1.api.foo.example.com", config.SavedAPIHost("env1.foo.example.com"))
+}
+
 func (s *CmdSuite) TestLogin() {
 	buf := new(bytes.Buffer)
 	cloudDomain := "astronomer.io"

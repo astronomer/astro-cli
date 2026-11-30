@@ -122,6 +122,12 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	// domain and parses the response without hitting live environments.
 	originalHTTPClient := httpClient
 	t.Cleanup(func() { httpClient = originalHTTPClient })
+	// The other Astro domains are saved with the API host a login found.
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	for domain, host := range map[string]string{"foo.example.com": "api.foo.example.com", "bar.example.com": "api.bar.example.com", "env1234.foo.example.com": "env1234.api.foo.example.com"} {
+		c := config.Context{Domain: domain, APIHost: host}
+		assert.NoError(t, c.SetContext())
+	}
 
 	responses := map[string]Config{
 		"https://api.astronomer.io/private/v1alpha1/cli/auth-config": {
@@ -800,6 +806,9 @@ func TestLogin(t *testing.T) {
 		mockV1Client.On("GetSelfUserWithResponse", mock.Anything, mock.Anything).Return(&mockGetSelfResponse, nil).Once()
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&mockOrganizationsResponse, nil).Once()
 
+		// A login found this subdomain's API and saved it.
+		saved := config.Context{Domain: "env5723.foo.example.com", APIHost: "env5723.api.foo.example.com"}
+		assert.NoError(t, saved.SetContext())
 		err = Login("env5723.cloud.foo.example.com", "", mockV1Client, os.Stdout, false)
 		assert.NoError(t, err)
 		mockV1Client.AssertExpectations(t)
@@ -1081,4 +1090,40 @@ func Test_writeResultToContext(t *testing.T) {
 
 	// test after changes
 	assertConfigContents("Bearer new_token", "new_refresh_token", time.Now().Add(1234*time.Second), "test.user@astronomer.io")
+}
+
+// DetectAPIHost asks each place an Astro API may be for the login
+// configuration, without a token, and takes the first that answers with one.
+func TestDetectAPIHost(t *testing.T) {
+	originalHTTPClient := httpClient
+	t.Cleanup(func() { httpClient = originalHTTPClient })
+	var asked []string
+	httpClient = testUtil.NewTestClient(func(req *http.Request) *http.Response {
+		asked = append(asked, req.URL.Host)
+		assert.Empty(t, req.Header.Get("Authorization"))
+		body := `{"message":"not found"}`
+		status := http.StatusNotFound
+		switch req.URL.Host {
+		case "env1.api.foo.example.com", "api.foo.example.com":
+			body, status = `{"clientId":"id","audience":"aud","domainUrl":"https://auth.example.com/"}`, http.StatusOK
+		case "api.env2.foo.example.com":
+			body, status = `{"anything":"else"}`, http.StatusOK
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewBufferString(body)), Header: make(http.Header)}
+	})
+
+	host, ok := DetectAPIHost("foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "api.foo.example.com", host)
+
+	asked = nil
+	host, ok = DetectAPIHost("env1.foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "env1.api.foo.example.com", host)
+	assert.Equal(t, []string{"api.env1.foo.example.com", "env1.api.foo.example.com"}, asked)
+
+	_, ok = DetectAPIHost("env2.foo.example.com")
+	assert.False(t, ok, "a 200 that is not a login configuration is not an Astro API")
+	_, ok = DetectAPIHost("apc.example.net")
+	assert.False(t, ok)
 }

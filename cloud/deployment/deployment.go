@@ -2063,7 +2063,7 @@ func GetDeploymentURL(deploymentID, workspaceID string) (string, error) {
 	case domainutil.LocalDomain:
 		deploymentURL = ctx.Domain + ":5000/" + workspaceID + "/deployments/" + deploymentID
 	default:
-		_, domain := domainutil.SplitSubdomain(ctx.Domain)
+		domain := domainutil.APIHostBase(config.APIHostFor(ctx.Domain))
 		deploymentURL = "cloud." + domain + "/" + workspaceID + "/deployments/" + deploymentID
 	}
 	return deploymentURL, nil
