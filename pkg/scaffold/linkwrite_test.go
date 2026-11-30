@@ -777,10 +777,10 @@ func TestSetWorkspaceLinkWritesWorkspaceAndDomain(t *testing.T) {
 	assert.Equal(t, "astronomer.io", m.Astro.Domain)
 	assert.Contains(t, readFile(t, path), userComment)
 
-	require.NoError(t, setWorkspace(t, dir, "cmws456", "astronomer-dev.io"))
+	require.NoError(t, setWorkspace(t, dir, "cmws456", "astronomer-foo.io"))
 	m = loadLinks(t, path)
 	assert.Equal(t, "cmws456", m.Astro.Workspace)
-	assert.Equal(t, "astronomer-dev.io", m.Astro.Domain)
+	assert.Equal(t, "astronomer-foo.io", m.Astro.Domain)
 	assert.Equal(t, 1, strings.Count(readFile(t, path), "domain = "))
 }
 
@@ -796,10 +796,10 @@ func TestSetWorkspaceLinkNeedsADomain(t *testing.T) {
 // The domain is stored the way `astro login` stores a login's.
 func TestSetWorkspaceLinkNormalizesTheDomain(t *testing.T) {
 	dir, path := linkProject(t, linkFixture)
-	require.NoError(t, setWorkspace(t, dir, " cmws123 ", "https://cloud.Astronomer-Dev.io/"))
+	require.NoError(t, setWorkspace(t, dir, " cmws123 ", "https://cloud.Astronomer-Foo.io/"))
 	m := loadLinks(t, path)
 	assert.Equal(t, "cmws123", m.Astro.Workspace)
-	assert.Equal(t, "astronomer-dev.io", m.Astro.Domain)
+	assert.Equal(t, "astronomer-foo.io", m.Astro.Domain)
 	assert.NotContains(t, readFile(t, path), "https://")
 }
 
@@ -870,9 +870,9 @@ func TestSetWorkspaceLinkTheSameWorkspaceIsANoOp(t *testing.T) {
 	assert.Equal(t, body, readFile(t, path))
 
 	// The same workspace on another host moves the domain alone.
-	require.NoError(t, setWorkspace(t, dir, "ws_A", "astronomer-dev.io"))
+	require.NoError(t, setWorkspace(t, dir, "ws_A", "astronomer-foo.io"))
 	assert.Empty(t, ownKeys(t, path, "dev"), "a domain change pinned the link")
-	assert.Equal(t, "astronomer-dev.io", loadLinks(t, path).Astro.Domain)
+	assert.Equal(t, "astronomer-foo.io", loadLinks(t, path).Astro.Domain)
 }
 
 // Linking writes the organization beside the workspace and domain, trimmed, and
@@ -908,11 +908,11 @@ func TestSetWorkspaceLinkWithoutAnOrganizationKeepsTheLinkedWorkspaces(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, body, readFile(t, path))
 
-	_, err = SetWorkspaceLink(dir, nil, "ws_A", "astronomer-dev.io", "")
+	_, err = SetWorkspaceLink(dir, nil, "ws_A", "astronomer-foo.io", "")
 	require.NoError(t, err)
 	m := loadLinks(t, path)
 	assert.Equal(t, "clorg", m.Astro.Organization)
-	assert.Equal(t, "astronomer-dev.io", m.Astro.Domain)
+	assert.Equal(t, "astronomer-foo.io", m.Astro.Domain)
 }
 
 // An empty organization with another workspace removes the old one, which was

@@ -91,8 +91,8 @@ func (s *CmdSuite) TestLoginSignup() {
 	}
 	buf := new(bytes.Buffer)
 
-	// The config holds a context for astronomer.io and none for astronomer-dev.io.
-	const knownDomain, newDomain = "astronomer.io", "astronomer-dev.io"
+	// The config holds a context for astronomer.io and none for astronomer-foo.io.
+	const knownDomain, newDomain = "astronomer.io", "astronomer-foo.io"
 
 	signup, signin = true, false
 	s.NoError(login([]string{knownDomain}, nil, buf))
@@ -113,7 +113,7 @@ func (s *CmdSuite) TestLoginSignup() {
 }
 
 func (s *CmdSuite) TestLoginSignupNewProductionAccount() {
-	// The config holds a context for astronomer-dev.io and none for astronomer.io.
+	// The config holds a context for astronomer-foo.io and none for astronomer.io.
 	testUtil.InitTestConfig(testUtil.CloudDevPlatform)
 	s.T().Cleanup(func() { token = "" })
 
@@ -146,10 +146,8 @@ func (s *CmdSuite) TestLoginShortNames() {
 	}
 	tests := map[string]string{
 		"prod":                      "astronomer.io",
-		"stage":                     "astronomer-stage.io",
-		"dev":                       "astronomer-dev.io",
-		"pr12345":                   "pr12345.astronomer-dev.io",
-		"pr12345.astronomer-dev.io": "pr12345.astronomer-dev.io",
+		"astronomer-foo.io":         "astronomer-foo.io",
+		"pr12345.astronomer-foo.io": "pr12345.astronomer-foo.io",
 	}
 	for name, want := range tests {
 		s.NoError(login([]string{name}, nil, new(bytes.Buffer)))
@@ -358,7 +356,7 @@ func (s *CmdSuite) TestLogoutExpandsShortNames() {
 		return nil
 	}
 
-	for short, host := range map[string]string{"prod": "astronomer.io", "dev": "astronomer-dev.io", "pr41523": "pr41523.astronomer-dev.io"} {
+	for short, host := range map[string]string{"prod": "astronomer.io", "astronomer-foo.io": "astronomer-foo.io", "pr41523.astronomer-foo.io": "pr41523.astronomer-foo.io"} {
 		s.NoError(logout([]string{short}, io.Discard))
 		s.Equal(host, loggedOut)
 	}

@@ -32,8 +32,8 @@ func TestProjectDomainSurfacesAManifestThatDoesNotLoad(t *testing.T) {
 	}{
 		"no manifest":            {"", "", ""},
 		"not an Astro project":   {"[project]\nname = 'x'\n", "", ""},
-		"a domain":               {"[project]\nname = 'x'\ndependencies = ['apache-airflow==3.1.*']\n\n[tool.astro]\nworkspace = 'w'\ndomain = 'astronomer-dev.io'\n", "astronomer-dev.io", ""},
-		"a leftover airflow key": {"[project]\nname = 'x'\ndependencies = ['apache-airflow==3.1.*']\n\n[tool.astro]\nairflow = '3.1'\nworkspace = 'w'\ndomain = 'astronomer-dev.io'\n", "", "Delete the airflow line"},
+		"a domain":               {"[project]\nname = 'x'\ndependencies = ['apache-airflow==3.1.*']\n\n[tool.astro]\nworkspace = 'w'\ndomain = 'astronomer-foo.io'\n", "astronomer-foo.io", ""},
+		"a leftover airflow key": {"[project]\nname = 'x'\ndependencies = ['apache-airflow==3.1.*']\n\n[tool.astro]\nairflow = '3.1'\nworkspace = 'w'\ndomain = 'astronomer-foo.io'\n", "", "Delete the airflow line"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

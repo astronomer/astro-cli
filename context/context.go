@@ -15,7 +15,7 @@ import (
 
 var (
 	// CloudDomainRegex is used to differentiate cloud domain from software domain
-	CloudDomainRegex     = regexp.MustCompile(`(?:https:\/\/|^)(?:(pr\d{4,6})\.|)(?:cloud\.|)astronomer(?:-(dev|stage|perf))?\.io(?:\/|)$`)
+	CloudDomainRegex     = regexp.MustCompile(`(?:https:\/\/|^)(?:(pr\d{4,6})\.|)(?:cloud\.|)astronomer(?:-[a-z]+)?\.io(?:\/|)$`)
 	contextDeleteWarnMsg = "Delete the current context %s?"
 )
 

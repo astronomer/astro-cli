@@ -284,8 +284,8 @@ auth = { method = 'token', token-env = 'PROD_AIRFLOW_TOKEN' }
 // on the wrong one.
 func TestDeploymentNameInAProjectOnAnotherHost(t *testing.T) {
 	listed := astroLookups(t, astroDeployment("dep-project", "etl-prod", "test-org", projectWS))
-	projectIn(t, "workspace = \""+projectWS+"\"\ndomain = \"astronomer-stage.io\"")
+	projectIn(t, "workspace = \""+projectWS+"\"\ndomain = \"astronomer-bar.io\"")
 	_, err := targetOf(&AirflowOptions{Deployment: "etl-prod"})
-	require.ErrorContains(t, err, `"etl-prod" is not a Deployment id, and the project's workspace ws-project, where its name is looked up, is on astronomer-stage.io, not the current context's localhost: run 'astro context switch astronomer-stage.io', or pass -d with the Deployment id`)
+	require.ErrorContains(t, err, `"etl-prod" is not a Deployment id, and the project's workspace ws-project, where its name is looked up, is on astronomer-bar.io, not the current context's localhost: run 'astro context switch astronomer-bar.io', or pass -d with the Deployment id`)
 	assert.Empty(t, *listed)
 }

@@ -106,7 +106,7 @@ func TestDeployManifestDags_Success(t *testing.T) {
 func TestDashboardURLHasAScheme(t *testing.T) {
 	for domain, want := range map[string]string{
 		"astronomer.io":     "https://cloud.astronomer.io/ws/deployments/dep",
-		"astronomer-dev.io": "https://cloud.astronomer-dev.io/ws/deployments/dep",
+		"astronomer-foo.io": "https://cloud.astronomer-foo.io/ws/deployments/dep",
 		"localhost":         "http://localhost:5000/ws/deployments/dep",
 	} {
 		assert.Equal(t, want, dashboardURL(domain, "dep", "ws"), domain)

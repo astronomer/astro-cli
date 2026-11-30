@@ -41,17 +41,11 @@ const (
 )
 
 // DefaultHosts are the hosts that go through the socket when HostsEnv is not
-// set: the Astro API in each Astronomer environment, PR preview APIs, and the
-// Airflow of Astro Deployments, which is served under the .run domains.
+// set: the Astro API and the Airflow of Astro Deployments, which is served
+// under astronomer.run.
 var DefaultHosts = []string{
 	"api.astronomer.io",
-	"api.astronomer-dev.io",
-	"api.astronomer-stage.io",
-	"api.astronomer-perf.io",
-	"*.api.astronomer-dev.io",
 	"*.astronomer.run",
-	"*.astronomer-dev.run",
-	"*.astronomer-stage.run",
 }
 
 // Install replaces http.DefaultTransport with one that sends requests for the

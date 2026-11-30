@@ -337,13 +337,13 @@ func TestKeepingAContextInTheConfigIsPerContext(t *testing.T) {
 	l.Save(cfg, "astronomer_io", testLogin)
 	l.Resolve(cfg, "astronomer_io", testLogin2)
 
-	if fields := l.Save(cfg, "astronomer-dev_io", testLogin); fields != configFields {
+	if fields := l.Save(cfg, "astronomer-foo_io", testLogin); fields != configFields {
 		t.Error("another context's login stayed in the config")
 	}
 	if fields := l.Save(otherCfg, "astronomer_io", testLogin); fields != configFields {
 		t.Error("the same context in another config file stayed in the config")
 	}
-	if _, rewrite, _ := l.Resolve(cfg, "astronomer-stage_io", testLogin2); rewrite == nil {
+	if _, rewrite, _ := l.Resolve(cfg, "astronomer-bar_io", testLogin2); rewrite == nil {
 		t.Error("another context's plaintext login was not moved")
 	}
 }
@@ -394,11 +394,11 @@ func TestLoginsAreKeyedByConfigFileAndContext(t *testing.T) {
 	cfgB := filepath.Join(t.TempDir(), "config.yaml")
 	l.Save(cfgA, "astronomer_io", testLogin)
 	l.Save(cfgB, "astronomer_io", testLogin2)
-	l.Save(cfgA, "astronomer-dev_io", testLogin2)
+	l.Save(cfgA, "astronomer-foo_io", testLogin2)
 	for _, c := range []struct {
 		cfg, ctx string
 		want     Login
-	}{{cfgA, "astronomer_io", testLogin}, {cfgB, "astronomer_io", testLogin2}, {cfgA, "astronomer-dev_io", testLogin2}} {
+	}{{cfgA, "astronomer_io", testLogin}, {cfgB, "astronomer_io", testLogin2}, {cfgA, "astronomer-foo_io", testLogin2}} {
 		got, _, err := l.Resolve(c.cfg, c.ctx, configFields)
 		if err != nil {
 			t.Fatal(err)

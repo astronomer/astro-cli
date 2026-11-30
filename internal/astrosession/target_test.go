@@ -41,8 +41,8 @@ contexts:
     domain: astronomer.io
     token: Bearer x
     workspace: %q
-  astronomer-stage_io:
-    domain: astronomer-stage.io
+  astronomer-bar_io:
+    domain: astronomer-bar.io
     token: Bearer y
     workspace: ws-stage
 `, ctxWorkspace))
@@ -135,14 +135,14 @@ func TestResolveOnAnotherHost(t *testing.T) {
 		want   string
 		source Source
 	}{
-		{"interactive login takes the other host's saved Workspace", interactive, "", "astronomer-stage.io", "ws-stage", SourceContext},
+		{"interactive login takes the other host's saved Workspace", interactive, "", "astronomer-bar.io", "ws-stage", SourceContext},
 		{"interactive login on its own host", interactive, "", "astronomer.io", "ws-saved", SourceContext},
-		{"organization token takes none from another host", orgToken, "", "astronomer-stage.io", "", SourceNone},
-		{"workspace token's claim applies on the run's host, saved context or not", wsToken, "", "astronomer-stage.io", "ws-claim", SourceToken},
-		{"deployment token's claim applies on the run's host, saved context or not", depToken, "", "astronomer-stage.io", "ws-claim", SourceToken},
+		{"organization token takes none from another host", orgToken, "", "astronomer-bar.io", "", SourceNone},
+		{"workspace token's claim applies on the run's host, saved context or not", wsToken, "", "astronomer-bar.io", "ws-claim", SourceToken},
+		{"deployment token's claim applies on the run's host, saved context or not", depToken, "", "astronomer-bar.io", "ws-claim", SourceToken},
 		{"workspace token on its own host", wsToken, "", "astronomer.io", "ws-claim", SourceToken},
 		{"the domain is read as the config spells it", wsToken, "", "ASTRONOMER_IO", "ws-claim", SourceToken},
-		{"a flag wins on another host", orgToken, "ws-flag", "astronomer-stage.io", "ws-flag", SourceFlag},
+		{"a flag wins on another host", orgToken, "ws-flag", "astronomer-bar.io", "ws-flag", SourceFlag},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -171,8 +171,8 @@ func TestResolveDeployment(t *testing.T) {
 		{"workspace token names none", wsToken, "", "", "", SourceNone},
 		{"organization token names none", orgToken, "", "", "", SourceNone},
 		{"deployment token on its own host", depToken, "", "astronomer.io", "dep-claim", SourceToken},
-		{"deployment token's Deployment applies on the run's host", depToken, "", "astronomer-stage.io", "dep-claim", SourceToken},
-		{"flag on another host", depToken, "dep-flag", "astronomer-stage.io", "dep-flag", SourceFlag},
+		{"deployment token's Deployment applies on the run's host", depToken, "", "astronomer-bar.io", "dep-claim", SourceToken},
+		{"flag on another host", depToken, "dep-flag", "astronomer-bar.io", "dep-flag", SourceFlag},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

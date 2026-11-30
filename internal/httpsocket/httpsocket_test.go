@@ -78,9 +78,8 @@ func TestAstroHostsGoThroughTheSocketInPlaintext(t *testing.T) {
 
 	cases := []struct{ url, host, uri string }{
 		{"https://api.astronomer.io/v1/organizations?limit=5", "api.astronomer.io", "/v1/organizations?limit=5"},
-		{"https://pr12345.api.astronomer-dev.io/v1/organizations", "pr12345.api.astronomer-dev.io", "/v1/organizations"},
 		{"https://acme.astronomer.run/dabc123/api/v2/dags", "acme.astronomer.run", "/dabc123/api/v2/dags"},
-		{"https://ACME.astronomer-stage.run./d1/api/v2/dags", "ACME.astronomer-stage.run.", "/d1/api/v2/dags"},
+		{"https://ACME.astronomer.run./d1/api/v2/dags", "ACME.astronomer.run.", "/d1/api/v2/dags"},
 	}
 	for _, c := range cases {
 		t.Run(c.host, func(t *testing.T) {

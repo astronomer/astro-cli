@@ -12,9 +12,8 @@ Only requests for these hosts go to the socket:
 
 | host | what it is |
 | --- | --- |
-| `api.astronomer.io`, `api.astronomer-dev.io`, `api.astronomer-stage.io`, `api.astronomer-perf.io` | the Astro API |
-| `*.api.astronomer-dev.io` | PR preview APIs |
-| `*.astronomer.run`, `*.astronomer-dev.run`, `*.astronomer-stage.run` | the Airflow API of Astro Deployments |
+| `api.astronomer.io` | the Astro API |
+| `*.astronomer.run` | the Airflow API of Astro Deployments |
 
 Everything else leaves the way it always did: local Airflow, Docker, the login server (`auth.*`), the CDN, the runtime catalog, package indexes, and other clouds' APIs. `HTTPS_PROXY` and friends still apply to those requests and never to the socket. Telemetry is posted to `api.astronomer.io`, so it reaches the socket like any other API request; `ASTRO_TELEMETRY_DISABLED=1` stops it.
 

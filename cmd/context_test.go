@@ -27,10 +27,8 @@ func (s *CmdSuite) TestContextSwitch() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
 		tests := map[string]string{
 			"prod":                      "astronomer.io",
-			"stage":                     "astronomer-stage.io",
-			"pr12345":                   "pr12345.astronomer-dev.io",
-			"astronomer-dev.io":         "astronomer-dev.io",
-			"pr12345.astronomer-dev.io": "pr12345.astronomer-dev.io",
+			"astronomer-foo.io":         "astronomer-foo.io",
+			"pr12345.astronomer-foo.io": "pr12345.astronomer-foo.io",
 		}
 		for name, want := range tests {
 			got = ""
@@ -62,11 +60,11 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 
 	const green, reset = "\033[1;32m", "\033[0m"
 
-	// Two saved contexts, astronomer.io current: astronomer-dev.io is row 1
+	// Two saved contexts, astronomer.io current: astronomer-foo.io is row 1
 	// and astronomer.io row 2, sorted by domain.
 	setup := func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
-		dev := config.Context{Domain: "astronomer-dev.io", UserEmail: "someone@example.com"}
+		dev := config.Context{Domain: "astronomer-foo.io", UserEmail: "someone@example.com"}
 		s.Require().NoError(dev.SetContext())
 		got = ""
 	}
@@ -101,24 +99,24 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 		s.Contains(picker, "\n> ")
 		current := rowOf(picker, "astronomer.io")
 		s.True(strings.HasPrefix(current, green) && strings.Contains(current, reset), "current row is green: %q", current)
-		other := rowOf(picker, "astronomer-dev.io")
+		other := rowOf(picker, "astronomer-foo.io")
 		s.NotContains(other, green)
 		s.Contains(other, "someone@example.com")
 		s.NotContains(picker, "ASTRO_DOMAIN", "no mark column without the variable")
-		s.Equal("astronomer-dev.io", got)
+		s.Equal("astronomer-foo.io", got)
 	})
 
 	s.Run("marks a row ASTRO_DOMAIN made current, and warns that it outranks the switch", func() {
 		setup()
-		s.T().Setenv("ASTRO_DOMAIN", "astronomer-dev.io")
+		s.T().Setenv("ASTRO_DOMAIN", "astronomer-foo.io")
 		picker, stderr, err := run("2\n")
 		s.NoError(err)
-		current := rowOf(picker, "astronomer-dev.io")
+		current := rowOf(picker, "astronomer-foo.io")
 		s.True(strings.HasPrefix(current, green), "the variable's host is the green row: %q", current)
 		s.Contains(current, "ASTRO_DOMAIN")
 		s.NotContains(rowOf(picker, "astronomer.io"), "ASTRO_DOMAIN")
 		s.Equal("astronomer.io", got)
-		s.Contains(stderr, "ASTRO_DOMAIN=astronomer-dev.io is set in this shell")
+		s.Contains(stderr, "ASTRO_DOMAIN=astronomer-foo.io is set in this shell")
 	})
 
 	s.Run("does not warn when ASTRO_DOMAIN names the switched-to host another way", func() {
@@ -132,7 +130,7 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 			s.NoError(switchContext(cmd, []string{"cloud.astronomer.io"}, nil, textTo(new(bytes.Buffer))), env)
 			s.NotContains(errOut.String(), "outranks", env)
 		}
-		s.T().Setenv("ASTRO_DOMAIN", "cloud.astronomer-dev.io")
+		s.T().Setenv("ASTRO_DOMAIN", "cloud.astronomer-foo.io")
 		s.NoError(switchContext(cmd, []string{"astronomer.io"}, nil, textTo(new(bytes.Buffer))))
 		s.Contains(errOut.String(), "outranks", "a different host still warns")
 	})

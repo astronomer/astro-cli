@@ -16,9 +16,9 @@ func loadDomain(t *testing.T, body string) string {
 func TestWorkspaceDomain(t *testing.T) {
 	t.Setenv("ASTRO_DOMAIN", "")
 	for body, want := range map[string]string{
-		"workspace = \"cmws\"\n":                                     DefaultWorkspaceDomain,
-		"workspace = \"cmws\"\ndomain = \"astronomer-dev.io\"\n":     "astronomer-dev.io",
-		"workspace = \"cmws\"\ndomain = \" astronomer-stage.io \"\n": "astronomer-stage.io",
+		"workspace = \"cmws\"\n":                                   DefaultWorkspaceDomain,
+		"workspace = \"cmws\"\ndomain = \"astronomer-foo.io\"\n":   "astronomer-foo.io",
+		"workspace = \"cmws\"\ndomain = \" astronomer-bar.io \"\n": "astronomer-bar.io",
 	} {
 		if got := loadDomain(t, body); got != want {
 			t.Errorf("WorkspaceDomain for %q = %q, want %q", body, got, want)
@@ -32,13 +32,13 @@ func TestWorkspaceDomain(t *testing.T) {
 func TestWorkspaceDomainIsNormalizedLikeALogin(t *testing.T) {
 	t.Setenv("ASTRO_DOMAIN", "")
 	for _, written := range []string{
-		"https://cloud.astronomer-dev.io/",
-		"cloud.astronomer-dev.io",
-		"Astronomer-Dev.io",
-		"http://astronomer-dev.io",
+		"https://cloud.astronomer-foo.io/",
+		"cloud.astronomer-foo.io",
+		"Astronomer-Foo.io",
+		"http://astronomer-foo.io",
 	} {
-		if got := loadDomain(t, "workspace = \"cmws\"\ndomain = \""+written+"\"\n"); got != "astronomer-dev.io" {
-			t.Errorf("WorkspaceDomain for %q = %q, want astronomer-dev.io", written, got)
+		if got := loadDomain(t, "workspace = \"cmws\"\ndomain = \""+written+"\"\n"); got != "astronomer-foo.io" {
+			t.Errorf("WorkspaceDomain for %q = %q, want astronomer-foo.io", written, got)
 		}
 	}
 }
@@ -47,8 +47,8 @@ func TestWorkspaceDomainIsNormalizedLikeALogin(t *testing.T) {
 // ASTRO_API_TOKEN, and Astro Desktop's own host — is the host. An explicit
 // domain still wins over it.
 func TestWorkspaceDomainFallsBackToAstroDomain(t *testing.T) {
-	t.Setenv("ASTRO_DOMAIN", "cloud.astronomer-dev.io")
-	if got := loadDomain(t, "workspace = \"cmws\"\n"); got != "astronomer-dev.io" {
+	t.Setenv("ASTRO_DOMAIN", "cloud.astronomer-foo.io")
+	if got := loadDomain(t, "workspace = \"cmws\"\n"); got != "astronomer-foo.io" {
 		t.Errorf("WorkspaceDomain = %q, want ASTRO_DOMAIN, normalized", got)
 	}
 	if got := loadDomain(t, "workspace = \"cmws\"\ndomain = \"astronomer.io\"\n"); got != "astronomer.io" {
@@ -64,12 +64,12 @@ func TestDomainWithoutWorkspaceServesAnAstroLink(t *testing.T) {
 		"astro link, default auth": "[tool.astro.deployments.prod]\nworkspace = \"cmws\"\ndeployment = \"dep\"\n",
 		"url link, astro auth":     "[tool.astro.deployments.prod]\nurl = \"https://airflow.example.com\"\nauth = { method = \"astro\" }\n",
 	} {
-		m, err := Load(write(t, "[project]\nname = \"p\"\ndependencies = [\"apache-airflow==3.1.*\"]\n\n[tool.astro]\ndomain = \"astronomer-dev.io\"\n\n"+link))
+		m, err := Load(write(t, "[project]\nname = \"p\"\ndependencies = [\"apache-airflow==3.1.*\"]\n\n[tool.astro]\ndomain = \"astronomer-foo.io\"\n\n"+link))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if got := m.Astro.LoginDomain(); got != "astronomer-dev.io" {
-			t.Errorf("%s: LoginDomain = %q, want astronomer-dev.io", name, got)
+		if got := m.Astro.LoginDomain(); got != "astronomer-foo.io" {
+			t.Errorf("%s: LoginDomain = %q, want astronomer-foo.io", name, got)
 		}
 	}
 }
@@ -79,8 +79,8 @@ func TestDomainWithoutWorkspaceServesAnAstroLink(t *testing.T) {
 func TestLoginDomain(t *testing.T) {
 	for _, tc := range []struct{ domain, env, want string }{
 		{"", "", ""},
-		{"", "cloud.astronomer-dev.io", "astronomer-dev.io"},
-		{"https://cloud.astronomer.io/", "astronomer-dev.io", "astronomer.io"},
+		{"", "cloud.astronomer-foo.io", "astronomer-foo.io"},
+		{"https://cloud.astronomer.io/", "astronomer-foo.io", "astronomer.io"},
 	} {
 		t.Setenv("ASTRO_DOMAIN", tc.env)
 		a := Astro{Domain: tc.domain}
@@ -115,11 +115,11 @@ func TestWorkspaceOrganization(t *testing.T) {
 func TestCheckDomain(t *testing.T) {
 	for _, d := range []string{
 		"astronomer.io",
-		"https://cloud.astronomer-dev.io/",
+		"https://cloud.astronomer-foo.io/",
 		"Astro.Example.COM",
 		"localhost",
 		"10.0.0.5",
-		"pr12345.astronomer-dev.io",
+		"pr12345.astronomer-foo.io",
 		"airflow_internal.corp.example",
 		" astro.example.com ",
 	} {

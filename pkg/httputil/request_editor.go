@@ -86,15 +86,15 @@ func statusError(httpResp *http.Response, body []byte) *StatusError {
 		se.wrapped = ErrorRequest
 		return se
 	}
-	if pr, ok := unlinkedPRPreview(httpResp, decode.Message); ok {
-		se.msg = fmt.Sprintf("you're logged in to PR previews, but %s has no user for you yet. Run astro login %s to create it, then run the command again", pr, pr)
+	if preview, ok := unlinkedPRPreview(httpResp, decode.Message); ok {
+		se.msg = fmt.Sprintf("you're logged in to PR previews, but %s has no user for you yet. Run astro login %s to create it, then run the command again", preview, preview)
 		return se
 	}
 	se.msg = decode.Message
 	return se
 }
 
-// unlinkedPRPreview reports the PR preview that refused a request because the
+// unlinkedPRPreview reports the domain of the PR preview that refused a request because the
 // user is not in its database yet. One login works for every PR preview, but
 // each preview has its own database and answers 403 "oauth_user with id … is
 // forbidden" until a login there creates the user.

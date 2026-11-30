@@ -12,27 +12,21 @@ const (
 )
 
 var (
-	PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6}).astronomer-dev\.io$`)
-	prPreviewShortName   = regexp.MustCompile(`^pr\d{4,6}$`)
-	prPreviewAPIHost     = regexp.MustCompile(`^(pr\d{4,6})\.api\.astronomer-dev\.io$`)
+	// PRPreviewDomainRegex matches the domain of a PR preview: prNNNN below a
+	// non-production Astronomer domain.
+	PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6})\.astronomer-[a-z]+\.io$`)
+	prPreviewAPIHost     = regexp.MustCompile(`^(pr\d{4,6})\.api\.(astronomer-[a-z]+\.io)$`)
 
 	environmentShortNames = map[string]string{
-		"prod":  DefaultDomain,
-		"stage": "astronomer-stage.io",
-		"dev":   "astronomer-dev.io",
+		"prod": DefaultDomain,
 	}
 )
 
 // ExpandShortName turns the short name of an Astronomer environment into its
-// host: prod, stage, dev, or prNNNNN for a PR preview. Any other name comes
-// back unchanged.
+// host. Any other name comes back unchanged.
 func ExpandShortName(name string) string {
-	short := strings.ToLower(name)
-	if host, ok := environmentShortNames[short]; ok {
+	if host, ok := environmentShortNames[strings.ToLower(name)]; ok {
 		return host
-	}
-	if prPreviewShortName.MatchString(short) {
-		return short + ".astronomer-dev.io"
 	}
 	return name
 }
@@ -49,14 +43,14 @@ func FormatDomain(domain string) string {
 	return domain
 }
 
-// PRPreviewOfAPIHost returns the PR preview, such as pr12345, that an API host
-// such as pr12345.api.astronomer-dev.io belongs to.
+// PRPreviewOfAPIHost returns the domain of the PR preview that an API host
+// belongs to: prNNNN.api.<domain> belongs to prNNNN.<domain>.
 func PRPreviewOfAPIHost(host string) (string, bool) {
 	m := prPreviewAPIHost.FindStringSubmatch(host)
 	if m == nil {
 		return "", false
 	}
-	return m[1], true
+	return m[1] + "." + m[2], true
 }
 
 func isPrPreviewDomain(domain string) bool {

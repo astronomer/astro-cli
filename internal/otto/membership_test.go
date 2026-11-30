@@ -90,7 +90,7 @@ func TestVerifyOrgMembership(t *testing.T) {
 		assert.NoError(t, verifyOrgMembership(&Config{Token: token, Organization: "org-a"}, never(t), &bytes.Buffer{}))
 	})
 	t.Run("a project organization on another host skips the check", func(t *testing.T) {
-		cfg := &Config{Token: "t", Domain: "astronomer.io", Organization: "org-p", loginOrganization: "org-a", projectDomain: "astronomer-dev.io"}
+		cfg := &Config{Token: "t", Domain: "astronomer.io", Organization: "org-p", loginOrganization: "org-a", projectDomain: "astronomer-foo.io"}
 		assert.NoError(t, verifyOrgMembership(cfg, never(t), &bytes.Buffer{}))
 	})
 	t.Run("no check skips it", func(t *testing.T) {

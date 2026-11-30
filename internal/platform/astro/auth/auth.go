@@ -475,7 +475,7 @@ func noOrganizationPrompt(domain string, out io.Writer) string {
 		return "No Organization found. Create a free Organization now"
 	}
 	fmt.Fprintf(out, "This is a preview environment and you have no Organization in it. To use its existing data, run %s and sign in with the account it was set up with.\n",
-		ansi.Cyan("astro login "+pr+" --force"))
+		ansi.Cyan("astro login "+domain+" --force"))
 	return "Or create a temporary Organization in " + pr + " now (removed with the environment)"
 }
 

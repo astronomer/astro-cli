@@ -66,8 +66,8 @@ func TestReadAsksUnderTheManifestsOrganization(t *testing.T) {
 // a provider from a manifest asks where the manifest says.
 func TestWorkspaceOfCarriesTheOrganization(t *testing.T) {
 	t.Setenv("ASTRO_DOMAIN", "")
-	a := manifest.Astro{Workspace: "cmws", Domain: "astronomer-dev.io", Organization: "clorg"}
-	require.Equal(t, Workspace{ID: "cmws", Domain: "astronomer-dev.io", Organization: "clorg"}, WorkspaceOf(&a))
+	a := manifest.Astro{Workspace: "cmws", Domain: "astronomer-foo.io", Organization: "clorg"}
+	require.Equal(t, Workspace{ID: "cmws", Domain: "astronomer-foo.io", Organization: "clorg"}, WorkspaceOf(&a))
 	a = manifest.Astro{Workspace: "cmws"}
 	require.Equal(t, Workspace{ID: "cmws", Domain: manifest.DefaultWorkspaceDomain}, WorkspaceOf(&a))
 }
