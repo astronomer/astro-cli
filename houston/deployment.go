@@ -791,6 +791,35 @@ var (
 				}
 			}`,
 		},
+		// Adds the adoption fields that let `astro deploy` refuse a push to APC's registry. Older platforms
+		// get the query above, since selecting a field their schema lacks fails the whole request, and
+		// report the Deployment as not adopted.
+		{
+			version: AdoptionFieldsVersion,
+			query: `
+			query GetDeployment(
+				$id: String!
+			){
+				deployment(
+					where: {id: $id}
+				){
+					id
+					runtimeVersion
+					runtimeAirflowVersion
+					releaseName
+					urls {
+						type
+						url
+					}
+					dagDeployment {
+						type
+					}
+					clusterId
+					isAdopted
+					adoptionRegistryManagedByApc
+				}
+			}`,
+		},
 	}
 
 	DeploymentDeleteRequest = `

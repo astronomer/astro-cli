@@ -125,6 +125,11 @@ type Deployment struct {
 	DagDeployment         DagDeploymentConfig  `json:"dagDeployment"`
 	ClusterID             string               `json:"clusterId"`
 	HibernationOverride   *HibernationOverride `json:"hibernationOverride,omitempty"`
+	// IsAdopted marks a Deployment adopted from an existing Airflow custom resource.
+	// AdoptionRegistryManagedByApc is false only for an adopted Deployment that keeps pulling from its own
+	// registry. Platforms that predate these fields leave both false.
+	IsAdopted                    bool `json:"isAdopted"`
+	AdoptionRegistryManagedByApc bool `json:"adoptionRegistryManagedByApc"`
 }
 
 type DagDeploymentConfig struct {

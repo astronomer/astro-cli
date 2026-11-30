@@ -33,6 +33,10 @@ const (
 	HelmDeploymentMode     = "helm"
 	OperatorDeploymentMode = "operator"
 
+	// AdoptionFieldsVersion is the first Houston release the CLI selects isAdopted and
+	// adoptionRegistryManagedByApc on; an older schema may lack them, which fails the whole query.
+	AdoptionFieldsVersion = "2.2.0"
+
 	DagDeployDocsLink    = "https://www.astronomer.io/docs/software/deploy-dags/"
 	DeployViaCLIDocsLink = "https://www.astronomer.io/docs/software/deploy-cli/"
 )

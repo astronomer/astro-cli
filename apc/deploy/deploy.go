@@ -55,6 +55,7 @@ var (
 	WarningInvalidImageNameMsg               = "WARNING! The image in your Dockerfile '%s' is not based on Astro Runtime and is not supported. Change your Dockerfile with an image that pulls from 'quay.io/astronomer/astro-runtime' to proceed.\n"
 	ErrNoRuntimeLabelOnCustomImage           = errors.New("the image should have label io.astronomer.docker.runtime.version")
 	ErrRuntimeVersionNotPassedForRemoteImage = errors.New("if --image-name and --remote is passed, it's mandatory to pass --runtime-version")
+	ErrDeploymentUsesOwnRegistry             = errors.New("this Deployment pulls its images from its own registry, so it cannot be deployed to the APC registry")
 )
 
 const (
@@ -120,6 +121,12 @@ func Airflow(houstonClient houston.ClientInterface, path, deploymentID, wsID str
 		}
 	}
 
+	// Refuse before building or pushing anything: without a BYO registry this command pushes to APC's
+	// own, which is the one registry a Deployment that keeps its own must not be repointed at.
+	if err := assertDeploymentAcceptsRegistryPush(deploymentInfo, deploymentID, byoRegistryEnabled); err != nil {
+		return deploymentID, err
+	}
+
 	// isImageOnlyDeploy is not valid for image-based deployments since image-based deployments inherently mean that the image itself contains dags.
 	// If we deploy only the image, the deployment will not have any dags for image-based deployments.
 	// Even on astro, image-based deployments are not allowed to be deployed with --image flag.
@@ -140,6 +147,23 @@ func Airflow(houstonClient houston.ClientInterface, path, deploymentID, wsID str
 	fmt.Printf("Successfully pushed Docker image to the APC registry, it can take a few minutes to update the deployment with the new image. Navigate to the APC UI to confirm the state of your deployment (%s).\n", deploymentLink)
 
 	return deploymentID, nil
+}
+
+// assertDeploymentAcceptsRegistryPush refuses a push to APC's registry for an adopted Deployment that
+// pulls from its own registry: its pods cannot pull from APC's, and repointing loses the image it runs.
+// A BYO registry is a different host, and a platform without the adoption fields reports the Deployment
+// as not adopted, so neither is refused.
+func assertDeploymentAcceptsRegistryPush(deploymentInfo *houston.Deployment, deploymentID string, byoRegistryEnabled bool) error {
+	if byoRegistryEnabled || deploymentInfo == nil || !deploymentInfo.IsAdopted || deploymentInfo.AdoptionRegistryManagedByApc {
+		return nil
+	}
+	target := deploymentID
+	if target == "" {
+		target = deploymentInfo.ID
+	}
+	return fmt.Errorf(
+		"%w.\nPush the image to your own registry, then point the Deployment at it:\n  astro deploy --remote --image-name=<image> --runtime-version=<version> %s",
+		ErrDeploymentUsesOwnRegistry, target)
 }
 
 // Find deployment ID in deployments slice
