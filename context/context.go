@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,8 +15,6 @@ import (
 )
 
 var (
-	// CloudDomainRegex is used to differentiate cloud domain from software domain
-	CloudDomainRegex     = regexp.MustCompile(`(?:https:\/\/|^)(?:(pr\d{4,6})\.|)(?:cloud\.|)astronomer(?:-[a-z]+)?\.io(?:\/|)$`)
 	contextDeleteWarnMsg = "Are you sure you want to delete currently used context: %s"
 	cancelCtxDeleteMsg   = "Canceling context delete..."
 	failCtxDeleteMsg     = "Error deleting context %s: "
@@ -185,10 +182,7 @@ func IsCloudContext() bool {
 
 // IsCloudDomain returns whether the given domain is related to cloud platform or not
 func IsCloudDomain(domain string) bool {
-	if CloudDomainRegex.MatchString(domain) {
-		return true
-	}
-	if domainutil.PRPreviewDomainRegex.MatchString(domain) {
+	if isAstroHost(domain) {
 		return true
 	}
 
@@ -199,5 +193,26 @@ func IsCloudDomain(domain string) bool {
 		return true
 	}
 
+	return false
+}
+
+// isAstroHost reports whether domain is an Astro domain (domainutil.IsAstroDomain)
+// as someone might write it: with https:// in front, a trailing slash, or the
+// cloud UI's host (cloud.<domain>, or <label>.cloud.<parent> for a subdomain).
+func isAstroHost(domain string) bool {
+	d := strings.TrimSuffix(strings.TrimPrefix(domain, "https://"), "/")
+	if domainutil.IsAstroDomain(d) {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(d, "cloud."); ok && domainutil.IsAstroDomain(rest) {
+		return true
+	}
+	if sub, rest, ok := strings.Cut(d, "."); ok {
+		if parent, ok := strings.CutPrefix(rest, "cloud."); ok {
+			if s, _ := domainutil.SplitSubdomain(sub + "." + parent); s != "" {
+				return true
+			}
+		}
+	}
 	return false
 }

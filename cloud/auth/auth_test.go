@@ -129,17 +129,17 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 			Audience:  "astronomer-ee",
 			DomainURL: "https://auth.astronomer.io/",
 		},
-		"https://api.astronomer-foo.io/private/v1alpha1/cli/auth-config": {
+		"https://api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-foo.io/",
+			DomainURL: "https://auth.foo.example.com/",
 		},
-		"https://api.astronomer-bar.io/private/v1alpha1/cli/auth-config": {
+		"https://api.bar.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "jsarDat3BeDXZ1monEAeqJPOvRvterpm",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-bar.io/",
+			DomainURL: "https://auth.bar.example.com/",
 		},
-		"https://pr1234.api.astronomer-foo.io/private/v1alpha1/cli/auth-config": {
+		"https://env1234.api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "client-id",
 			Audience:  "audience",
 			DomainURL: "https://myURL.com/",
@@ -182,40 +182,40 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-foo.io"
+	domain = "foo.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-foo.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.foo.example.com/")
 
-	domain = "fail.astronomer-foo.io"
+	domain = "fail.foo.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-bar.io"
+	domain = "bar.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "jsarDat3BeDXZ1monEAeqJPOvRvterpm")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-bar.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.bar.example.com/")
 
-	domain = "fail.astronomer-bar.io"
+	domain = "fail.bar.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "fail.astronomer-baz.io"
+	domain = "fail.baz.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	t.Run("pr preview is a valid domain", func(t *testing.T) {
-		domain = "pr1234.astronomer-foo.io"
+	t.Run("a subdomain is a valid domain", func(t *testing.T) {
+		domain = "env1234.foo.example.com"
 		actual, err = FetchDomainAuthConfig(domain)
 		assert.NoError(t, err)
 		assert.Equal(t, actual.ClientID, "client-id")
@@ -763,8 +763,8 @@ func TestLogin(t *testing.T) {
 		mockV1Client.AssertExpectations(t)
 		mockV1Client.AssertExpectations(t)
 	})
-	t.Run("can login to a pr preview environment successfully", func(t *testing.T) {
-		testUtil.InitTestConfig(testUtil.CloudPrPreview)
+	t.Run("can login to a subdomain successfully", func(t *testing.T) {
+		testUtil.InitTestConfig(testUtil.CloudSubdomain)
 		// mocking this as once a PR closes, test would fail
 		mockAuthConfigResponse := Config{
 			ClientID:  "client-id",
@@ -800,7 +800,7 @@ func TestLogin(t *testing.T) {
 		mockV1Client.On("GetSelfUserWithResponse", mock.Anything, mock.Anything).Return(&mockGetSelfResponse, nil).Once()
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&mockOrganizationsResponse, nil).Once()
 
-		err = Login("pr5723.cloud.astronomer-foo.io", "", mockV1Client, os.Stdout, false)
+		err = Login("env5723.cloud.foo.example.com", "", mockV1Client, os.Stdout, false)
 		assert.NoError(t, err)
 		mockV1Client.AssertExpectations(t)
 		mockV1Client.AssertExpectations(t)
@@ -989,7 +989,7 @@ func TestLogout(t *testing.T) {
 		current, err := config.GetCurrentContext()
 		assert.NoError(t, err)
 		loggedIn(t, current)
-		other := config.Context{Domain: "astronomer-foo.io", Token: "Bearer other-token", RefreshToken: "other-refresh-token"}
+		other := config.Context{Domain: "foo.example.com", Token: "Bearer other-token", RefreshToken: "other-refresh-token"}
 		assert.NoError(t, other.SetContext())
 
 		assert.NoError(t, Logout(other.Domain, new(bytes.Buffer)))

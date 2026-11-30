@@ -2,7 +2,9 @@ package domainutil
 
 import (
 	"fmt"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -11,9 +13,64 @@ const (
 	LocalDomain   = "localhost"
 )
 
-// PRPreviewDomainRegex matches the domain of a PR preview: prNNNN below a
-// non-production Astronomer domain.
-var PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6})\.astronomer-[a-z]+\.io$`)
+// CloudDomainsEnv lists Astro domains beyond astronomer.io, comma-separated.
+// An entry is a domain, whose API is api.<domain>, or *.<domain>, which makes
+// each one-label subdomain <label>.<domain> a domain of its own, whose API is
+// <label>.api.<domain>.
+const CloudDomainsEnv = "ASTRO_CLOUD_DOMAINS"
+
+// label is one DNS label.
+var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// CloudDomains reads CloudDomainsEnv: the domains it lists, and the parents
+// it lists as *.<parent>.
+func CloudDomains() (domains, parents []string) {
+	return ParseCloudDomains(os.Getenv(CloudDomainsEnv))
+}
+
+// ParseCloudDomains splits a CloudDomainsEnv value into domains and parents.
+func ParseCloudDomains(raw string) (domains, parents []string) {
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.ToLower(strings.TrimSpace(entry))
+		if parent, ok := strings.CutPrefix(entry, "*."); ok {
+			if parent != "" {
+				parents = append(parents, parent)
+			}
+			continue
+		}
+		if entry != "" {
+			domains = append(domains, entry)
+		}
+	}
+	return domains, parents
+}
+
+// IsAstroDomain reports whether domain is astronomer.io or one that
+// CloudDomainsEnv lists.
+func IsAstroDomain(domain string) bool {
+	domain = strings.ToLower(domain)
+	if domain == DefaultDomain {
+		return true
+	}
+	domains, _ := CloudDomains()
+	if slices.Contains(domains, domain) {
+		return true
+	}
+	sub, _ := SplitSubdomain(domain)
+	return sub != ""
+}
+
+// SplitSubdomain splits a domain that is a one-label subdomain of a parent
+// CloudDomainsEnv lists into that label and the parent. Any other domain
+// comes back whole, with an empty label.
+func SplitSubdomain(domain string) (sub, parent string) {
+	_, parents := CloudDomains()
+	first, rest, ok := strings.Cut(strings.ToLower(domain), ".")
+	if !ok || first == "api" || first == "cloud" || !label.MatchString(first) || !slices.Contains(parents, rest) {
+		return "", domain
+	}
+	return first, rest
+}
 
 func FormatDomain(domain string) string {
 	if strings.Contains(domain, "cloud") {
@@ -27,31 +84,12 @@ func FormatDomain(domain string) string {
 	return domain
 }
 
-func isPrPreviewDomain(domain string) bool {
-	return PRPreviewDomainRegex.MatchString(domain)
-}
-
-func GetPRSubDomain(domain string) (prSubDomain, restOfDomain string) {
-	if isPrPreviewDomain(domain) {
-		prSubDomain, domain, _ = strings.Cut(domain, ".")
-	}
-	return prSubDomain, domain
-}
-
 func GetURLToEndpoint(protocol, domain, endpoint string) string {
-	var addr, prSubDomain string
-
-	switch domain {
-	case LocalDomain:
-		addr = fmt.Sprintf("%s://%s:8888/%s", "http", domain, endpoint)
-		return addr
-	default:
-		if isPrPreviewDomain(domain) {
-			prSubDomain, domain = GetPRSubDomain(domain)
-			addr = fmt.Sprintf("%s://%s.api.%s/%s", protocol, prSubDomain, domain, endpoint)
-			return addr
-		}
-		addr = fmt.Sprintf("%s://api.%s/%s", protocol, domain, endpoint)
+	if domain == LocalDomain {
+		return fmt.Sprintf("%s://%s:8888/%s", "http", domain, endpoint)
 	}
-	return addr
+	if sub, parent := SplitSubdomain(domain); sub != "" {
+		return fmt.Sprintf("%s://%s.api.%s/%s", protocol, sub, parent, endpoint)
+	}
+	return fmt.Sprintf("%s://api.%s/%s", protocol, domain, endpoint)
 }

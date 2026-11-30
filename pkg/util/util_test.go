@@ -333,7 +333,7 @@ func (s *Suite) TestIsAstronomerRegistry() {
 		},
 		{
 			name: "lookalike registry",
-			args: args{registry: "images.astronomer-foo.cloud"},
+			args: args{registry: "images.example.cloud"},
 			want: false,
 		},
 		{

@@ -225,7 +225,7 @@ func TestCurrentToken(t *testing.T) {
 	// issuers from other environments.
 	t.Run("drops a token from a non-production domain", func(t *testing.T) {
 		os.Setenv("ASTRO_API_TOKEN", "")
-		withContext(t, "astronomer-foo.io", testJWT(time.Now().Add(time.Hour)))
+		withContext(t, "foo.example.com", testJWT(time.Now().Add(time.Hour)))
 		assert.Empty(t, currentToken())
 	})
 
