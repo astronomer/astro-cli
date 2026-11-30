@@ -11,7 +11,9 @@ const (
 	LocalDomain   = "localhost"
 )
 
-var PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6}).astronomer-dev\.io$`)
+// PRPreviewDomainRegex matches the domain of a PR preview: prNNNN below a
+// non-production Astronomer domain.
+var PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6})\.astronomer-[a-z]+\.io$`)
 
 func FormatDomain(domain string) string {
 	if strings.Contains(domain, "cloud") {

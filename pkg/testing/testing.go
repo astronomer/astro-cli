@@ -75,11 +75,11 @@ disable_env_objects: false
 	case CloudPlatform:
 		testConfig = fmt.Sprintf(testConfig, "astronomer.io", strings.Replace("astronomer.io", ".", "_", -1), "astronomer.io")
 	case CloudDevPlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-dev.io", strings.Replace("astronomer-dev.io", ".", "_", -1), "astronomer-dev.io")
+		testConfig = fmt.Sprintf(testConfig, "astronomer-foo.io", strings.Replace("astronomer-foo.io", ".", "_", -1), "astronomer-foo.io")
 	case CloudStagePlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-stage.io", strings.Replace("astronomer-stage.io", ".", "_", -1), "astronomer-stage.io")
+		testConfig = fmt.Sprintf(testConfig, "astronomer-bar.io", strings.Replace("astronomer-bar.io", ".", "_", -1), "astronomer-bar.io")
 	case CloudPerfPlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-perf.io", strings.Replace("astronomer-perf.io", ".", "_", -1), "astronomer-perf.io")
+		testConfig = fmt.Sprintf(testConfig, "astronomer-baz.io", strings.Replace("astronomer-baz.io", ".", "_", -1), "astronomer-baz.io")
 	case SoftwarePlatform:
 		testConfig = fmt.Sprintf(testConfig, "astronomer_dev.com", strings.Replace("astronomer_dev.com", ".", "_", -1), "astronomer_dev.com")
 	case LocalPlatform:
@@ -88,7 +88,7 @@ disable_env_objects: false
 		testConfig = ""
 
 	case CloudPrPreview:
-		testConfig = fmt.Sprintf(testConfig, "pr1234.astronomer-dev.io", strings.Replace("pr1234.astronomer-dev.io", ".", "_", -1), "pr1234.astronomer-dev.io")
+		testConfig = fmt.Sprintf(testConfig, "pr1234.astronomer-foo.io", strings.Replace("pr1234.astronomer-foo.io", ".", "_", -1), "pr1234.astronomer-foo.io")
 	case ErrorReturningContext:
 		// this is an error returning case
 		testConfig = fmt.Sprintf(testConfig, "error", "error", "error")

@@ -332,14 +332,9 @@ func (s *Suite) TestIsAstronomerRegistry() {
 			want: true,
 		},
 		{
-			name: "valid dev registry",
-			args: args{registry: "images.astronomer-dev.cloud"},
-			want: true,
-		},
-		{
-			name: "valid stage registry",
-			args: args{registry: "images.astronomer-stage.cloud"},
-			want: true,
+			name: "lookalike registry",
+			args: args{registry: "images.astronomer-foo.cloud"},
+			want: false,
 		},
 		{
 			name: "registry in dockerfile",
@@ -348,12 +343,12 @@ func (s *Suite) TestIsAstronomerRegistry() {
 		},
 		{
 			name: "registry with path in dockerfile",
-			args: args{registry: "FROM images.astronomer-dev.cloud/baseimages/astro-remote-execution-agent:3.0-8"},
+			args: args{registry: "FROM images.astronomer.cloud/baseimages/astro-remote-execution-agent:3.0-8"},
 			want: true,
 		},
 		{
 			name: "registry as part of URL",
-			args: args{registry: "https://images.astronomer-stage.cloud/v2/"},
+			args: args{registry: "https://images.astronomer.cloud/v2/"},
 			want: true,
 		},
 		{

@@ -10,31 +10,31 @@ import (
 var (
 	listOfURLs = []string{
 		"cloud.astronomer.io",
-		"cloud.astronomer-dev.io",
-		"cloud.astronomer-stage.io",
-		"cloud.astronomer-perf.io",
-		"pr1234.fail.astronomer-dev.io",
-		"pr1234.astronomer-dev.fail.io",
-		"pr1234.astronomer-devpr.io",
-		"pr1234.astroprnomer-dev.io",
-		"pr123.astroprnomer-dev.io",
-		"pr1234.astronomer-dev.io.fail",
-		"pr1234.cloud.astronomer-stage.io",
-		"pr1234.cloud.astronomer-perf.io",
-		"pr12345.cloud.astronomer-perf.io",
-		"pr1234.cloud1.astronomer-perf.io",
-		"pr1234.cloud.astronomer-stage.io",
-		"foo.pr1234.cloud.astronomer-perf.io",
-		"pr123.cloud.astronomer-stage.io",
-		"pr123.cloud.astronomer-perf.io",
+		"cloud.astronomer-foo.io",
+		"cloud.astronomer-bar.io",
+		"cloud.astronomer-baz.io",
+		"pr1234.fail.astronomer-foo.io",
+		"pr1234.astronomer-foo.fail.io",
+		"pr1234.astronomer-foo1.io",
+		"pr1234.astroprnomer-foo.io",
+		"pr123.astroprnomer-foo.io",
+		"pr1234.astronomer-foo.io.fail",
+		"pr1234.cloud.astronomer-bar.io",
+		"pr1234.cloud.astronomer-baz.io",
+		"pr12345.cloud.astronomer-baz.io",
+		"pr1234.cloud1.astronomer-baz.io",
+		"pr1234.cloud.astronomer-bar.io",
+		"foo.pr1234.cloud.astronomer-baz.io",
+		"pr123.cloud.astronomer-bar.io",
+		"pr123.cloud.astronomer-baz.io",
 		"pr1234.cloud.astronomer.io",
-		"drum.cloud.astronomer-dev.io",
+		"drum.cloud.astronomer-foo.io",
 		"drum.cloud.astronomer.io",
 	}
 	listOfPRURLs = []string{
-		"pr1234.astronomer-dev.io",
-		"pr12345.astronomer-dev.io",
-		"pr12346.astronomer-dev.io",
+		"pr1234.astronomer-foo.io",
+		"pr12345.astronomer-foo.io",
+		"pr12346.astronomer-foo.io",
 	}
 	listOfPRs = []string{
 		"pr1234",
@@ -56,49 +56,49 @@ func (s *Suite) TestFormatDomain() {
 		actual := FormatDomain("cloud.astronomer.io")
 		s.Equal("astronomer.io", actual)
 	})
-	s.Run("removes cloud from cloud.astronomer-dev.io", func() {
-		actual := FormatDomain("cloud.astronomer-dev.io")
-		s.Equal("astronomer-dev.io", actual)
+	s.Run("removes cloud from cloud.astronomer-foo.io", func() {
+		actual := FormatDomain("cloud.astronomer-foo.io")
+		s.Equal("astronomer-foo.io", actual)
 	})
-	s.Run("removes https://cloud from cloud.astronomer-dev.io", func() {
-		actual := FormatDomain("https://cloud.astronomer-dev.io")
-		s.Equal("astronomer-dev.io", actual)
+	s.Run("removes https://cloud from cloud.astronomer-foo.io", func() {
+		actual := FormatDomain("https://cloud.astronomer-foo.io")
+		s.Equal("astronomer-foo.io", actual)
 	})
-	s.Run("removes trailing / from cloud.astronomer-dev.io", func() {
-		actual := FormatDomain("https://cloud.astronomer-dev.io/")
-		s.Equal("astronomer-dev.io", actual)
+	s.Run("removes trailing / from cloud.astronomer-foo.io", func() {
+		actual := FormatDomain("https://cloud.astronomer-foo.io/")
+		s.Equal("astronomer-foo.io", actual)
 	})
-	s.Run("removes cloud from cloud.astronomer-stage.io", func() {
-		actual := FormatDomain("cloud.astronomer-stage.io")
-		s.Equal("astronomer-stage.io", actual)
+	s.Run("removes cloud from cloud.astronomer-bar.io", func() {
+		actual := FormatDomain("cloud.astronomer-bar.io")
+		s.Equal("astronomer-bar.io", actual)
 	})
-	s.Run("removes https://cloud from cloud.astronomer-stage.io", func() {
-		actual := FormatDomain("https://cloud.astronomer-stage.io")
-		s.Equal("astronomer-stage.io", actual)
+	s.Run("removes https://cloud from cloud.astronomer-bar.io", func() {
+		actual := FormatDomain("https://cloud.astronomer-bar.io")
+		s.Equal("astronomer-bar.io", actual)
 	})
-	s.Run("removes cloud from cloud.astronomer-perf.io", func() {
-		actual := FormatDomain("cloud.astronomer-perf.io")
-		s.Equal("astronomer-perf.io", actual)
+	s.Run("removes cloud from cloud.astronomer-baz.io", func() {
+		actual := FormatDomain("cloud.astronomer-baz.io")
+		s.Equal("astronomer-baz.io", actual)
 	})
-	s.Run("removes https://cloud from cloud.astronomer-perf.io", func() {
-		actual := FormatDomain("https://cloud.astronomer-perf.io")
-		s.Equal("astronomer-perf.io", actual)
+	s.Run("removes https://cloud from cloud.astronomer-baz.io", func() {
+		actual := FormatDomain("https://cloud.astronomer-baz.io")
+		s.Equal("astronomer-baz.io", actual)
 	})
-	s.Run("removes cloud from pr1234.cloud.astronomer-dev.io", func() {
-		actual := FormatDomain("pr1234.cloud.astronomer-dev.io")
-		s.Equal("pr1234.astronomer-dev.io", actual)
+	s.Run("removes cloud from pr1234.cloud.astronomer-foo.io", func() {
+		actual := FormatDomain("pr1234.cloud.astronomer-foo.io")
+		s.Equal("pr1234.astronomer-foo.io", actual)
 	})
-	s.Run("removes https://cloud from pr1234.cloud.astronomer-dev.io", func() {
-		actual := FormatDomain("https://pr1234.cloud.astronomer-dev.io")
-		s.Equal("pr1234.astronomer-dev.io", actual)
+	s.Run("removes https://cloud from pr1234.cloud.astronomer-foo.io", func() {
+		actual := FormatDomain("https://pr1234.cloud.astronomer-foo.io")
+		s.Equal("pr1234.astronomer-foo.io", actual)
 	})
 	s.Run("sets default domain if one was not provided", func() {
 		actual := FormatDomain("")
 		s.Equal("astronomer.io", actual)
 	})
 	s.Run("does not mutate domain if cloud is not found in input", func() {
-		actual := FormatDomain("fail.astronomer-dev.io")
-		s.Equal("fail.astronomer-dev.io", actual)
+		actual := FormatDomain("fail.astronomer-foo.io")
+		s.Equal("fail.astronomer-foo.io", actual)
 	})
 }
 
@@ -121,7 +121,7 @@ func (s *Suite) TestGetPRSubDomain() {
 	s.Run("returns pr subdomain for a valid PR preview domain", func() {
 		for i, domainToCheck := range listOfPRURLs {
 			actualPR, actualDomain := GetPRSubDomain(domainToCheck)
-			s.Equal("astronomer-dev.io", actualDomain)
+			s.Equal("astronomer-foo.io", actualDomain)
 			s.Equal(listOfPRs[i], actualPR)
 		}
 	})
@@ -145,8 +145,8 @@ func (s *Suite) TestGetURLToEndpoint() {
 	})
 	s.Run("returns pr preview endpoint", func() {
 		prSubDomain = "pr1234"
-		domain = "pr1234.astronomer-dev.io"
-		expectedURL = fmt.Sprintf("https://%s.api.%s/%s", prSubDomain, "astronomer-dev.io", endpoint)
+		domain = "pr1234.astronomer-foo.io"
+		expectedURL = fmt.Sprintf("https://%s.api.%s/%s", prSubDomain, "astronomer-foo.io", endpoint)
 		actualURL := GetURLToEndpoint("https", domain, endpoint)
 		s.Equal(expectedURL, actualURL)
 	})
@@ -157,19 +157,19 @@ func (s *Suite) TestGetURLToEndpoint() {
 		s.Equal(expectedURL, actualURL)
 	})
 	s.Run("returns cloud endpoint for dev", func() {
-		domain = "astronomer-dev.io"
+		domain = "astronomer-foo.io"
 		expectedURL = fmt.Sprintf("https://api.%s/%s", domain, endpoint)
 		actualURL := GetURLToEndpoint("https", domain, endpoint)
 		s.Equal(expectedURL, actualURL)
 	})
 	s.Run("returns cloud endpoint for stage", func() {
-		domain = "astronomer-stage.io"
+		domain = "astronomer-bar.io"
 		expectedURL = fmt.Sprintf("https://api.%s/%s", domain, endpoint)
 		actualURL := GetURLToEndpoint("https", domain, endpoint)
 		s.Equal(expectedURL, actualURL)
 	})
 	s.Run("returns cloud endpoint for perf", func() {
-		domain = "astronomer-perf.io"
+		domain = "astronomer-baz.io"
 		expectedURL = fmt.Sprintf("https://api.%s/%s", domain, endpoint)
 		actualURL := GetURLToEndpoint("https", domain, endpoint)
 		s.Equal(expectedURL, actualURL)
