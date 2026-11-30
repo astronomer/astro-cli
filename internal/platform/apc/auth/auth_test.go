@@ -619,7 +619,7 @@ func (s *Suite) TestLoginFailure() {
 }
 
 func (s *Suite) TestLogout() {
-	const current, other = "astronomer_dev.com", "other.example.com"
+	const current, other = "apc.example.net", "other.example.com"
 	stored := func(domain string) config.Context {
 		c, err := (&config.Context{Domain: domain}).GetContext()
 		s.Require().NoError(err)

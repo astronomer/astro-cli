@@ -26,10 +26,10 @@ import (
 	"github.com/astronomer/astro-cli/pkg/testing/testenv"
 )
 
-const otherDomain = "astronomer-foo.io"
+const otherDomain = "foo.example.com"
 
 // vaultLogins writes a config with a login for astronomer.io (current) and
-// one for astronomer-foo.io, each expiring at expiresin, and moves both into
+// one for foo.example.com, each expiring at expiresin, and moves both into
 // a vault of the test's own. It returns the config file's path.
 func vaultLogins(t *testing.T, expiresin time.Time) string {
 	t.Helper()
@@ -57,7 +57,7 @@ func vaultLogins(t *testing.T, expiresin time.Time) string {
 	exp := expiresin.Format(time.RFC3339)
 	yaml := "context: astronomer.io\ncontexts:\n" +
 		"  astronomer_io:\n    domain: astronomer.io\n    token: Bearer current-old\n    refreshtoken: current-refresh\n    expiresin: " + exp + "\n" +
-		"  astronomer-foo_io:\n    domain: astronomer-foo.io\n    token: Bearer other-old\n    refreshtoken: other-refresh\n    expiresin: " + exp + "\n"
+		"  foo_example_com:\n    domain: foo.example.com\n    token: Bearer other-old\n    refreshtoken: other-refresh\n    expiresin: " + exp + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)

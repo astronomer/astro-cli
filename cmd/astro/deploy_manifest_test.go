@@ -1276,7 +1276,7 @@ test = {deployment = 'clx-prod', default = true}
 `
 
 // setupDeployOnStage is a project on astronomer.io deployed while the CLI is
-// switched to astronomer-bar.io. It returns where the login the deploy picked
+// switched to bar.example.com. It returns where the login the deploy picked
 // is recorded.
 func setupDeployOnStage(t *testing.T, toml string) *deployLogin {
 	t.Helper()
@@ -1284,7 +1284,7 @@ func setupDeployOnStage(t *testing.T, toml string) *deployLogin {
 	t.Setenv("ASTRO_DOMAIN", "")
 	fake := &fakeCmdDeployer{dag: manifestdeploy.DagResult{DagTarballVersion: "v1"}}
 	setupManifestDeployWith(t, fake, toml)
-	testUtil.InitTestConfig(testUtil.CloudStagePlatform)
+	testUtil.InitTestConfig(testUtil.CloudBarPlatform)
 
 	picked := new(deployLogin)
 	newManifestDeployer = func(login *deployLogin, _ io.Reader, _ io.Writer) manifestdeploy.Deployer {
@@ -1352,12 +1352,12 @@ func TestDeployManifestWithNoLoginForTheManifestDomain(t *testing.T) {
 // A project that names the host the CLI is already on deploys under the
 // current context, as it did before the manifest's domain was read.
 func TestDeployManifestOnTheCurrentDomainUsesTheCurrentContext(t *testing.T) {
-	picked := setupDeployOnStage(t, strings.Replace(manifestOnProd, "'astronomer.io'", "'https://cloud.astronomer-bar.io/'", 1))
+	picked := setupDeployOnStage(t, strings.Replace(manifestOnProd, "'astronomer.io'", "'https://cloud.bar.example.com/'", 1))
 
 	_, err := execDeployCapture("test", "--dags")
 	require.NoError(t, err)
 	assert.True(t, picked.current)
-	assert.Equal(t, "astronomer-bar.io", picked.context.Domain)
+	assert.Equal(t, "bar.example.com", picked.context.Domain)
 }
 
 // The workspace-level picker lists Deployments under the current context, so a

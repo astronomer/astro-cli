@@ -26,9 +26,9 @@ func (s *CmdSuite) TestContextSwitch() {
 	s.Run("an Astro domain or short name goes through the saved login", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
 		tests := map[string]string{
-			"prod":                      "astronomer.io",
-			"astronomer-foo.io":         "astronomer-foo.io",
-			"pr12345.astronomer-foo.io": "pr12345.astronomer-foo.io",
+			"prod":                     "astronomer.io",
+			"foo.example.com":          "foo.example.com",
+			"env12345.foo.example.com": "env12345.foo.example.com",
 		}
 		for name, want := range tests {
 			got = ""
@@ -60,11 +60,11 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 
 	const green, reset = "\033[1;32m", "\033[0m"
 
-	// Two saved contexts, astronomer.io current: astronomer-foo.io is row 1
-	// and astronomer.io row 2, sorted by domain.
+	// Two saved contexts, astronomer.io current: astronomer.io is row 1 and
+	// foo.example.com row 2, sorted by domain.
 	setup := func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
-		dev := config.Context{Domain: "astronomer-foo.io", UserEmail: "someone@example.com"}
+		dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}
 		s.Require().NoError(dev.SetContext())
 		got = ""
 	}
@@ -92,31 +92,31 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 
 	s.Run("draws the current context in green and switches to the row picked", func() {
 		setup()
-		picker, _, err := run("1\n")
+		picker, _, err := run("2\n")
 		s.NoError(err)
 		s.Contains(picker, "Switch to which context?")
 		s.Contains(picker, "DOMAIN")
 		s.Contains(picker, "\n> ")
 		current := rowOf(picker, "astronomer.io")
 		s.True(strings.HasPrefix(current, green) && strings.Contains(current, reset), "current row is green: %q", current)
-		other := rowOf(picker, "astronomer-foo.io")
+		other := rowOf(picker, "foo.example.com")
 		s.NotContains(other, green)
 		s.Contains(other, "someone@example.com")
 		s.NotContains(picker, "ASTRO_DOMAIN", "no mark column without the variable")
-		s.Equal("astronomer-foo.io", got)
+		s.Equal("foo.example.com", got)
 	})
 
 	s.Run("marks a row ASTRO_DOMAIN made current, and warns that it outranks the switch", func() {
 		setup()
-		s.T().Setenv("ASTRO_DOMAIN", "astronomer-foo.io")
-		picker, stderr, err := run("2\n")
+		s.T().Setenv("ASTRO_DOMAIN", "foo.example.com")
+		picker, stderr, err := run("1\n")
 		s.NoError(err)
-		current := rowOf(picker, "astronomer-foo.io")
+		current := rowOf(picker, "foo.example.com")
 		s.True(strings.HasPrefix(current, green), "the variable's host is the green row: %q", current)
 		s.Contains(current, "ASTRO_DOMAIN")
 		s.NotContains(rowOf(picker, "astronomer.io"), "ASTRO_DOMAIN")
 		s.Equal("astronomer.io", got)
-		s.Contains(stderr, "ASTRO_DOMAIN=astronomer-foo.io is set in this shell")
+		s.Contains(stderr, "ASTRO_DOMAIN=foo.example.com is set in this shell")
 	})
 
 	s.Run("does not warn when ASTRO_DOMAIN names the switched-to host another way", func() {
@@ -130,7 +130,7 @@ func (s *CmdSuite) TestContextSwitchPicker() {
 			s.NoError(switchContext(cmd, []string{"cloud.astronomer.io"}, nil, textTo(new(bytes.Buffer))), env)
 			s.NotContains(errOut.String(), "outranks", env)
 		}
-		s.T().Setenv("ASTRO_DOMAIN", "cloud.astronomer-foo.io")
+		s.T().Setenv("ASTRO_DOMAIN", "cloud.foo.example.com")
 		s.NoError(switchContext(cmd, []string{"astronomer.io"}, nil, textTo(new(bytes.Buffer))))
 		s.Contains(errOut.String(), "outranks", "a different host still warns")
 	})

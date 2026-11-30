@@ -228,7 +228,7 @@ func (c *Context) SetContextKey(key, value string) error {
 
 // SetSharedContextKey saves a login field to this context and to every other
 // context on its identity provider tenant, in the same write, so a login to one
-// PR preview is a login to all of them. Only a login that any host on the tenant
+// host on the tenant is a login to all of them. Only a login that any host on the tenant
 // can use belongs here; a token for this host alone goes through SetContextKey.
 func (c *Context) SetSharedContextKey(key, value string) error {
 	cKey, err := c.GetContextKey()

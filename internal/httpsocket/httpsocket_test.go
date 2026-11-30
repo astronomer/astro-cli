@@ -225,3 +225,19 @@ func TestInstall(t *testing.T) {
 		assert.Equal(t, "api.astronomer.io", (<-got).host)
 	})
 }
+
+// Each domain ASTRO_CLOUD_DOMAINS lists adds its API, its subdomains' APIs
+// when listed as *.<domain>, and its Deployments' Airflow under <name>.run.
+func TestDefaultHostsAddTheListedDomains(t *testing.T) {
+	env := map[string]string{"ASTRO_CLOUD_DOMAINS": "foo.example.io,*.foo.example.io,bar.example.com"}
+	assert.Equal(t, []string{
+		"api.astronomer.io",
+		"*.astronomer.run",
+		"api.foo.example.io",
+		"api.bar.example.com",
+		"*.api.foo.example.io",
+		"*.foo.example.run",
+	}, defaultHosts(func(k string) string { return env[k] }))
+
+	assert.Equal(t, DefaultHosts, defaultHosts(func(string) string { return "" }))
+}

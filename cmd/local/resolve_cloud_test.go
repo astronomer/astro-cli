@@ -172,8 +172,8 @@ func TestAstroLinkUsesTheProjectsDomain(t *testing.T) {
 	defer airflow.Close()
 
 	for _, tc := range []struct{ name, manifest, env, want string }{
-		{"manifest", "domain = 'https://cloud.astronomer-foo.io'\n" + cloudManifest, "astronomer-bar.io", "astronomer-foo.io"},
-		{"ASTRO_DOMAIN", cloudManifest, "astronomer-bar.io", "astronomer-bar.io"},
+		{"manifest", "domain = 'https://cloud.foo.example.com'\n" + cloudManifest, "bar.example.com", "foo.example.com"},
+		{"ASTRO_DOMAIN", cloudManifest, "bar.example.com", "bar.example.com"},
 		{"neither", cloudManifest, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

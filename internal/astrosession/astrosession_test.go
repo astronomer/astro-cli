@@ -192,15 +192,15 @@ func TestBearerForSharesARefreshedLoginAcrossItsTenant(t *testing.T) {
 	if err := prod.SetContextKey("user_email", "x@astronomer.test"); err != nil {
 		t.Fatal(err)
 	}
-	sibling := config.Context{Domain: "pr1111.astronomer-foo.io"}
-	other := config.Context{Domain: "astronomer-bar.io"}
+	sibling := config.Context{Domain: "env1111.foo.example.com"}
+	other := config.Context{Domain: "bar.example.com"}
 	for _, c := range []struct {
 		ctx                  config.Context
 		authDomain, clientID string
 	}{
 		{prod, "https://auth.example.com/", "client-id"},
 		{sibling, "https://auth.example.com/", "client-id"},
-		{other, "https://auth.astronomer-bar.io/", "stage-client"},
+		{other, "https://auth.bar.example.com/", "stage-client"},
 	} {
 		if err := c.ctx.SetAuthTenant(c.authDomain, c.clientID); err != nil {
 			t.Fatal(err)
@@ -276,8 +276,8 @@ func TestBearerForDoesNotRefreshALoggedOutLogin(t *testing.T) {
 func TestBearerForNamesTheDomainWithNoLogin(t *testing.T) {
 	t.Setenv(EnvAPIToken, "")
 	testUtil.InitTestConfig(testUtil.LocalPlatform)
-	_, err := BearerFor(context.Background(), "astronomer-bar.io")
-	want := "not logged in to astronomer-bar.io. Log in with astro login astronomer-bar.io"
+	_, err := BearerFor(context.Background(), "bar.example.com")
+	want := "not logged in to bar.example.com. Log in with astro login bar.example.com"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
@@ -286,9 +286,9 @@ func TestBearerForNamesTheDomainWithNoLogin(t *testing.T) {
 func TestRejectedBlamesTheAPITokenWhenOneIsSet(t *testing.T) {
 	t.Setenv(EnvAPIToken, "ci-token")
 
-	err := Rejected("astronomer-foo.io")
+	err := Rejected("foo.example.com")
 
-	if !strings.Contains(err.Error(), "astronomer-foo.io rejected the token in "+EnvAPIToken) {
+	if !strings.Contains(err.Error(), "foo.example.com rejected the token in "+EnvAPIToken) {
 		t.Fatalf("got %q", err)
 	}
 }
@@ -296,7 +296,7 @@ func TestRejectedBlamesTheAPITokenWhenOneIsSet(t *testing.T) {
 func TestRejectedWithNoAPITokenIsAnExpiredLogin(t *testing.T) {
 	t.Setenv(EnvAPIToken, "")
 
-	if got, want := Rejected("astronomer-foo.io").Error(), ExpiredOn("astronomer-foo.io").Error(); got != want {
+	if got, want := Rejected("foo.example.com").Error(), ExpiredOn("foo.example.com").Error(); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	if !errors.Is(Rejected(""), errExpired) {

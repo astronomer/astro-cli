@@ -37,10 +37,10 @@ func decodeOne[T any](s *CmdSuite, stdout string) T {
 }
 
 // savedContexts is astronomer.io, current, as the test config holds it, and
-// astronomer-foo.io beside it.
+// foo.example.com beside it.
 func (s *CmdSuite) savedContexts() {
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
-	dev := config.Context{Domain: "astronomer-foo.io", UserEmail: "someone@example.com"}
+	dev := config.Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}
 	s.Require().NoError(dev.SetContext())
 }
 
@@ -53,10 +53,10 @@ func (s *CmdSuite) TestContextListOutput() {
 		lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
 		s.Require().Len(lines, 3, stdout)
 		s.Contains(lines[0], "NAME")
-		s.Contains(lines[1], "astronomer-foo.io")
-		s.NotContains(lines[1], "\033[1;32m")
-		s.Contains(lines[2], "astronomer.io")
-		s.True(strings.HasPrefix(lines[2], "\033[1;32m"), "current row is green: %q", lines[2])
+		s.Contains(lines[1], "astronomer.io")
+		s.True(strings.HasPrefix(lines[1], "\033[1;32m"), "current row is green: %q", lines[1])
+		s.Contains(lines[2], "foo.example.com")
+		s.NotContains(lines[2], "\033[1;32m")
 	})
 
 	s.Run("json lists every context under contexts, the current one marked", func() {
@@ -66,8 +66,8 @@ func (s *CmdSuite) TestContextListOutput() {
 		s.Empty(stderr)
 		list := decodeOne[context.InfoList](s, stdout)
 		s.Equal([]context.Info{
-			{Domain: "astronomer-foo.io", UserEmail: "someone@example.com"},
 			{Domain: "astronomer.io", OrganizationID: "test-org-id", WorkspaceID: "ck05r3bor07h40d02y2hw4n4v", IsCurrent: true},
+			{Domain: "foo.example.com", UserEmail: "someone@example.com"},
 		}, list.Contexts)
 		s.NotContains(stdout, "token", "the login is never published")
 	})
@@ -117,18 +117,18 @@ func (s *CmdSuite) TestContextSwitchOutput() {
 
 	s.Run("json publishes the Astro context now current, the login's notes on stderr", func() {
 		s.savedContexts()
-		stdout, stderr, err := runContextCmd("switch", "astronomer-foo.io", "-o", "json")
+		stdout, stderr, err := runContextCmd("switch", "foo.example.com", "-o", "json")
 		s.NoError(err)
-		s.Equal("Logged in to astronomer-foo.io\n", stderr)
+		s.Equal("Logged in to foo.example.com\n", stderr)
 		got := decodeOne[context.Info](s, stdout)
-		s.Equal(context.Info{Domain: "astronomer-foo.io", UserEmail: "someone@example.com", IsCurrent: true}, got)
+		s.Equal(context.Info{Domain: "foo.example.com", UserEmail: "someone@example.com", IsCurrent: true}, got)
 	})
 
 	s.Run("text for Astro is what the login check said, and nothing more", func() {
 		s.savedContexts()
-		stdout, _, err := runContextCmd("switch", "astronomer-foo.io")
+		stdout, _, err := runContextCmd("switch", "foo.example.com")
 		s.NoError(err)
-		s.Equal("Logged in to astronomer-foo.io\n", stdout)
+		s.Equal("Logged in to foo.example.com\n", stdout)
 	})
 
 	s.Run("json with no domain refuses to pick, naming the argument", func() {
@@ -153,18 +153,18 @@ func (s *CmdSuite) TestContextDeleteOutput() {
 
 	s.Run("json publishes what it deleted", func() {
 		s.savedContexts()
-		stdout, stderr, err := runContextCmd("delete", "astronomer-foo.io", "-o", "json")
+		stdout, stderr, err := runContextCmd("delete", "foo.example.com", "-o", "json")
 		s.NoError(err)
 		s.Empty(stderr)
-		s.Equal(context.Removal{Domain: "astronomer-foo.io", Action: "deleted"}, decodeOne[context.Removal](s, stdout))
-		s.False(context.Exists("astronomer-foo.io"))
+		s.Equal(context.Removal{Domain: "foo.example.com", Action: "deleted"}, decodeOne[context.Removal](s, stdout))
+		s.False(context.Exists("foo.example.com"))
 	})
 
 	s.Run("text is the line it always printed", func() {
 		s.savedContexts()
-		stdout, _, err := runContextCmd("delete", "astronomer-foo.io")
+		stdout, _, err := runContextCmd("delete", "foo.example.com")
 		s.NoError(err)
-		s.Equal("Deleted context: astronomer-foo.io\n", stdout)
+		s.Equal("Deleted context: foo.example.com\n", stdout)
 	})
 
 	s.Run("json refuses to confirm deleting the current context, naming --yes", func() {
@@ -241,9 +241,9 @@ func (s *CmdSuite) TestContextCommandsWithATokenSetStillUseTheSavedPointer() {
 	}
 	s.Equal([]string{"astronomer.io"}, current, "the saved current context")
 
-	_, _, err = runContextCmd("switch", "astronomer-foo.io", "-o", "json")
+	_, _, err = runContextCmd("switch", "foo.example.com", "-o", "json")
 	s.Require().NoError(err)
 	domain, err := config.GetCurrentDomain()
 	s.NoError(err)
-	s.Equal("astronomer-foo.io", domain, "the switch moved the saved pointer")
+	s.Equal("foo.example.com", domain, "the switch moved the saved pointer")
 }

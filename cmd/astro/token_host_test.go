@@ -19,21 +19,21 @@ import (
 
 // An ASTRO_API_TOKEN run is on the host its manifest's domain names, else
 // ASTRO_DOMAIN, else astronomer.io, and the saved current context is not
-// consulted: a machine switched to dev still sends a production token to
+// consulted: a machine switched to another domain still sends a production token to
 // astronomer.io, and the switch is neither read nor undone.
 
-// devSaved makes astronomer-foo.io the saved current context, beside the
+// devSaved makes foo.example.com the saved current context, beside the
 // astronomer.io login savedLogin wrote.
 func devSaved(t *testing.T, home string) {
 	t.Helper()
-	dev := config.Context{Domain: "astronomer-foo.io", Token: "Bearer saved-dev", RefreshToken: "dev-refresh", Organization: "dev-org", Workspace: "dev-ws"}
+	dev := config.Context{Domain: "foo.example.com", Token: "Bearer saved-dev", RefreshToken: "dev-refresh", Organization: "dev-org", Workspace: "dev-ws"}
 	if err := dev.SetContext(); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.SwitchContext(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(home, ".astro", "config.yaml")), "context: astronomer-foo.io") {
+	if !strings.Contains(readFile(t, filepath.Join(home, ".astro", "config.yaml")), "context: foo.example.com") {
 		t.Fatal("the saved current context is not dev")
 	}
 }
@@ -60,9 +60,9 @@ func TestTokenRunHost(t *testing.T) {
 		want        string
 	}{
 		{"no manifest domain and no ASTRO_DOMAIN is astronomer.io, not the saved dev context", "", "", "astronomer.io"},
-		{"ASTRO_DOMAIN", "", "astronomer-test.io", "astronomer-test.io"},
-		{"the manifest's domain", "astronomer-bar.io", "", "astronomer-bar.io"},
-		{"the manifest's domain over ASTRO_DOMAIN", "astronomer-bar.io", "astronomer-test.io", "astronomer-bar.io"},
+		{"ASTRO_DOMAIN", "", "test.example.org", "test.example.org"},
+		{"the manifest's domain", "bar.example.com", "", "bar.example.com"},
+		{"the manifest's domain over ASTRO_DOMAIN", "bar.example.com", "test.example.org", "bar.example.com"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestTokenRunHost(t *testing.T) {
 			// The saved current context is still dev on disk, and its login is
 			// still its own.
 			raw := readFile(t, filepath.Join(home, ".astro", "config.yaml"))
-			if !strings.Contains(raw, "context: astronomer-foo.io") {
+			if !strings.Contains(raw, "context: foo.example.com") {
 				t.Error("the run changed the saved current context")
 			}
 			if strings.Contains(raw, token) {
@@ -114,8 +114,8 @@ func TestEnvironmentDomainLeavesTheSavedContextsAlone(t *testing.T) {
 	home := savedLogin(t, false)
 	noLoginFlow(t)
 	devSaved(t, home)
-	projectNamingHost(t, "astronomer-bar.io")
-	if got, err := environmentDomain(); err != nil || got != "astronomer-bar.io" {
+	projectNamingHost(t, "bar.example.com")
+	if got, err := environmentDomain(); err != nil || got != "bar.example.com" {
 		t.Fatalf("environmentDomain() = %q, %v", got, err)
 	}
 	t.Setenv("ASTRO_API_TOKEN", apiToken(t, "env-holds"))
@@ -127,7 +127,7 @@ func TestEnvironmentDomainLeavesTheSavedContextsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Domain != "astronomer-bar.io" {
+	if c.Domain != "bar.example.com" {
 		t.Errorf("the run's current context is %q, want the manifest's host", c.Domain)
 	}
 	if changed := changedFiles(before, snapshot(t, home)); len(changed) != 0 {
@@ -209,12 +209,12 @@ func workingIn(t *testing.T, body string) {
 // manifest whose TOML parses but fails validation (a domain with no workspace,
 // here) still names its host, and a command that is no project's still works.
 func TestATokenRunWithAnInvalidManifestUsesItsDomain(t *testing.T) {
-	for _, astroDomain := range []string{"", "astronomer-test.io"} {
+	for _, astroDomain := range []string{"", "test.example.org"} {
 		t.Run("ASTRO_DOMAIN="+astroDomain, func(t *testing.T) {
 			home := savedLogin(t, false)
 			noLoginFlow(t)
 			devSaved(t, home)
-			workingIn(t, "[project]\nname = 'demo'\n\n[tool.astro]\ndomain = 'astronomer-bar.io'\n")
+			workingIn(t, "[project]\nname = 'demo'\n\n[tool.astro]\ndomain = 'bar.example.com'\n")
 			t.Setenv("ASTRO_DOMAIN", astroDomain)
 			t.Setenv("ASTRO_API_TOKEN", apiToken(t, "env-invalid-manifest"))
 
@@ -222,7 +222,7 @@ func TestATokenRunWithAnInvalidManifestUsesItsDomain(t *testing.T) {
 				t.Fatalf("a command that is no project's failed over the manifest: %v", err)
 			}
 			c, err := config.GetCurrentContext()
-			if err != nil || c.Domain != "astronomer-bar.io" {
+			if err != nil || c.Domain != "bar.example.com" {
 				t.Errorf("the run's host is %q (%v), want the manifest's", c.Domain, err)
 			}
 		})
@@ -233,12 +233,12 @@ func TestATokenRunWithAnInvalidManifestUsesItsDomain(t *testing.T) {
 // outranks ASTRO_DOMAIN, so the run stops before anything is sent: no host is
 // guessed.
 func TestATokenRunWithUnparseableTOMLSendsNothing(t *testing.T) {
-	for _, astroDomain := range []string{"", "astronomer-test.io"} {
+	for _, astroDomain := range []string{"", "test.example.org"} {
 		t.Run("ASTRO_DOMAIN="+astroDomain, func(t *testing.T) {
 			home := savedLogin(t, false)
 			noLoginFlow(t)
 			devSaved(t, home)
-			workingIn(t, "[project]\nname = 'demo'\n\n[tool.astro\ndomain = 'astronomer-bar.io'\n")
+			workingIn(t, "[project]\nname = 'demo'\n\n[tool.astro\ndomain = 'bar.example.com'\n")
 			t.Setenv("ASTRO_DOMAIN", astroDomain)
 			t.Setenv("ASTRO_API_TOKEN", apiToken(t, "env-unparseable"))
 			client := orgsClient(nil)
@@ -261,9 +261,9 @@ func TestATokenRunWithUnparseableTOMLSendsNothing(t *testing.T) {
 func TestATokenRunWithNoManifestDomainIsOnASTRODOMAINOrTheDefault(t *testing.T) {
 	for _, tc := range []struct{ name, pyproject, astroDomain, want string }{
 		{"no pyproject, no ASTRO_DOMAIN", "", "", "astronomer.io"},
-		{"no pyproject, ASTRO_DOMAIN", "", "astronomer-test.io", "astronomer-test.io"},
+		{"no pyproject, ASTRO_DOMAIN", "", "test.example.org", "test.example.org"},
 		{"no [tool.astro], no ASTRO_DOMAIN", "[project]\nname = 'demo'\n", "", "astronomer.io"},
-		{"no [tool.astro], ASTRO_DOMAIN", "[project]\nname = 'demo'\n", "astronomer-test.io", "astronomer-test.io"},
+		{"no [tool.astro], ASTRO_DOMAIN", "[project]\nname = 'demo'\n", "test.example.org", "test.example.org"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := savedLogin(t, false)
@@ -289,7 +289,7 @@ func TestATokenRunWithNoManifestDomainIsOnASTRODOMAINOrTheDefault(t *testing.T) 
 func TestAProjectBoundCommandStopsOnABrokenManifestUnderAToken(t *testing.T) {
 	savedLogin(t, false)
 	noLoginFlow(t)
-	inProject(t, "[project]\nname = 'demo'\n\n[tool.astro]\ndomain = 'astronomer-bar.io'\n")
+	inProject(t, "[project]\nname = 'demo'\n\n[tool.astro]\ndomain = 'bar.example.com'\n")
 	t.Setenv("ASTRO_API_TOKEN", apiToken(t, "env-bound"))
 	mc := orgsClient(nil)
 	astroV1Client = mc

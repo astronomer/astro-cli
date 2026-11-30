@@ -105,9 +105,9 @@ func TestDeployManifestDags_Success(t *testing.T) {
 
 func TestDashboardURLHasAScheme(t *testing.T) {
 	for domain, want := range map[string]string{
-		"astronomer.io":     "https://cloud.astronomer.io/ws/deployments/dep",
-		"astronomer-foo.io": "https://cloud.astronomer-foo.io/ws/deployments/dep",
-		"localhost":         "http://localhost:5000/ws/deployments/dep",
+		"astronomer.io":   "https://cloud.astronomer.io/ws/deployments/dep",
+		"foo.example.com": "https://cloud.foo.example.com/ws/deployments/dep",
+		"localhost":       "http://localhost:5000/ws/deployments/dep",
 	} {
 		assert.Equal(t, want, dashboardURL(domain, "dep", "ws"), domain)
 	}
@@ -163,7 +163,7 @@ func TestDeployManifestDags_NoUploadURL(t *testing.T) {
 // login's organization and links to that host's cloud UI, whatever host the
 // current context names.
 func TestDeployManifestDags_UsesTheLoginItIsHanded(t *testing.T) {
-	testUtil.InitTestConfig(testUtil.CloudStagePlatform)
+	testUtil.InitTestConfig(testUtil.CloudBarPlatform)
 	client := new(astrov1_mocks.ClientWithResponsesInterface)
 
 	standard := astrov1.DeploymentTypeSTANDARD
@@ -195,7 +195,7 @@ func TestDeployManifestDags_UsesTheLoginItIsHanded(t *testing.T) {
 // --wait polls the Deployment in the login's org, and asks its Airflow with
 // the login's token, never the current context's.
 func TestDeployManifestDags_WaitUsesTheLoginItIsHanded(t *testing.T) {
-	testUtil.InitTestConfig(testUtil.CloudStagePlatform)
+	testUtil.InitTestConfig(testUtil.CloudBarPlatform)
 	client := new(astrov1_mocks.ClientWithResponsesInterface)
 	origSleep, origTick := dagOnlyDeploySleepTime, tickNum
 	dagOnlyDeploySleepTime, tickNum = 0, 1
@@ -247,7 +247,7 @@ func TestDeployManifestDags_WaitUsesTheLoginItIsHanded(t *testing.T) {
 // Whether the monitoring DAG ships follows the org of the login handed in, not
 // the current context's: a hybrid Deployment in a hosted org gets none.
 func TestDeployManifestDags_MonitoringDagFollowsTheLoginsOrg(t *testing.T) {
-	testUtil.InitTestConfig(testUtil.CloudStagePlatform)
+	testUtil.InitTestConfig(testUtil.CloudBarPlatform)
 	client := new(astrov1_mocks.ClientWithResponsesInterface)
 
 	hybrid := astrov1.DeploymentTypeHYBRID
@@ -307,7 +307,7 @@ func TestWriteMonitoringDagReplacesASymlinkInsteadOfFollowingIt(t *testing.T) {
 // name leaves the file it points at untouched, and the deploy removes what it
 // wrote.
 func TestDeployManifestDags_MonitoringDagNeverWritesThroughASymlink(t *testing.T) {
-	testUtil.InitTestConfig(testUtil.CloudStagePlatform)
+	testUtil.InitTestConfig(testUtil.CloudBarPlatform)
 	client := new(astrov1_mocks.ClientWithResponsesInterface)
 
 	hybrid := astrov1.DeploymentTypeHYBRID

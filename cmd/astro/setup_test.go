@@ -296,7 +296,7 @@ func TestCheckToken(t *testing.T) {
 			t.Error("a working refresh token should not need a login")
 			return nil
 		}
-		sibling := config.Context{Domain: "pr1111.astronomer-foo.io"}
+		sibling := config.Context{Domain: "env1111.foo.example.com"}
 		assert.NoError(t, sibling.SetContext())
 		assert.NoError(t, sibling.SetAuthTenant(authConfig.DomainURL, authConfig.ClientID))
 
@@ -328,7 +328,7 @@ func TestCheckToken(t *testing.T) {
 		current, err := context.GetCurrentContext()
 		assert.NoError(t, err)
 		assert.NoError(t, current.SetContextKey("user_email", "x@astronomer.test"))
-		sibling := config.Context{Domain: "pr1111.astronomer-foo.io"}
+		sibling := config.Context{Domain: "env1111.foo.example.com"}
 		assert.NoError(t, sibling.SetContext())
 		assert.NoError(t, sibling.SetAuthTenant(authConfig.DomainURL, authConfig.ClientID))
 		assert.NoError(t, sibling.SetContextKey("refreshtoken", "other-users-refresh"))
@@ -391,7 +391,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
 
 		// Switch context
-		domain := "astronomer-foo.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -404,7 +404,7 @@ func TestCheckAPIToken(t *testing.T) {
 		rateLimited := astrov1.ListOrganizationsResponse{HTTPResponse: &http.Response{StatusCode: http.StatusTooManyRequests}}
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&rateLimited, nil).Once()
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
-		require.NoError(t, context.Switch("astronomer-foo.io"))
+		require.NoError(t, context.Switch("foo.example.com"))
 
 		_, err := checkAPIToken(mockV1Client)
 		assert.ErrorIs(t, err, ErrAPITokenOrganization)
@@ -413,7 +413,7 @@ func TestCheckAPIToken(t *testing.T) {
 
 	t.Run("an organization list it can't use is an error, not a panic", func(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
-		require.NoError(t, context.Switch("astronomer-foo.io"))
+		require.NoError(t, context.Switch("foo.example.com"))
 		for name, orgs := range map[string][]astrov1.Organization{
 			"none":       {},
 			"no product": {{Name: "test-org", Id: "test-org-id"}},
@@ -438,7 +438,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-foo.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -486,7 +486,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
 
 		// Switch context
-		domain := "astronomer-foo.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -522,7 +522,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
 
 		// Switch context
-		domain := "astronomer-foo.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -557,7 +557,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", mintToken(t, &mockClaims))
 
 		// Switch context
-		domain := "astronomer-foo.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 

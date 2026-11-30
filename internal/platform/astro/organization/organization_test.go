@@ -460,20 +460,20 @@ func (s *Suite) TestSwitchWithContextSurfacesCredentialWriteError() {
 
 func (s *Suite) TestSwitchWithContextKeepsAPITokenOnItsOwnHost() {
 	testUtil.InitTestConfig(testUtil.LocalPlatform)
-	for _, host := range []string{"pr1111.astronomer-foo.io", "pr2222.astronomer-foo.io"} {
+	for _, host := range []string{"env1111.foo.example.com", "env2222.foo.example.com"} {
 		s.Require().NoError((&config.Context{Domain: host}).SetContext())
 		s.Require().NoError((&config.Context{Domain: host}).SetAuthTenant("https://auth.example.com/", "client-id"))
 	}
-	sibling := config.Context{Domain: "pr2222.astronomer-foo.io"}
+	sibling := config.Context{Domain: "env2222.foo.example.com"}
 	s.Require().NoError(sibling.SetSharedContextKey("token", "Bearer shared"))
-	s.Require().NoError((&config.Context{Domain: "pr1111.astronomer-foo.io"}).SwitchContext())
-	current := config.Context{Domain: "pr1111.astronomer-foo.io"}
+	s.Require().NoError((&config.Context{Domain: "env1111.foo.example.com"}).SwitchContext())
+	current := config.Context{Domain: "env1111.foo.example.com"}
 	s.Require().NoError(current.SetContextKey("token", "Bearer api-token"))
 	CheckUserSession = func(c *config.Context, astroV1Client astrov1.APIClient, out io.Writer) error {
 		return nil
 	}
 
-	s.Require().NoError(SwitchWithContext("pr1111.astronomer-foo.io", &astrov1.Organization{Id: "org1"}, new(astrov1_mocks.ClientWithResponsesInterface), io.Discard))
+	s.Require().NoError(SwitchWithContext("env1111.foo.example.com", &astrov1.Organization{Id: "org1"}, new(astrov1_mocks.ClientWithResponsesInterface), io.Discard))
 
 	sibling, err := sibling.GetContext()
 	s.NoError(err)

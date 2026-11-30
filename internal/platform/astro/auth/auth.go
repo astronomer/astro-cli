@@ -452,8 +452,8 @@ func (a *Authenticator) authDeviceLogin(authConfig Config, shouldDisplayLoginLin
 // askToCreateOrganization asks a login with no organization whether to create
 // one. A read error answers no, same as declining; a run that may not ask, or
 // one interrupted, is refused instead, since that is neither answer.
-func askToCreateOrganization(domain string, out io.Writer) (bool, error) {
-	create, err := input.Confirm(noOrganizationPrompt(domain, out), input.AnsweredBy("--signup to astro login"))
+func askToCreateOrganization() (bool, error) {
+	create, err := input.Confirm("No Organization found. Create a free Organization now", input.AnsweredBy("--signup to astro login"))
 	if input.IsRequired(err) {
 		// Nobody could answer. The answer is not a flag of this login: the
 		// account needs an organization, which it gets in the Astro UI or from
@@ -464,19 +464,6 @@ func askToCreateOrganization(domain string, out io.Writer) (bool, error) {
 		return false, err
 	}
 	return create, nil
-}
-
-// noOrganizationPrompt asks whether to create an organization. A preview
-// environment is temporary and comes with data of its own, so there the prompt
-// also says how to reach that data and that a new organization is temporary too.
-func noOrganizationPrompt(domain string, out io.Writer) string {
-	pr, _ := domainutil.GetPRSubDomain(domain)
-	if pr == "" {
-		return "No Organization found. Create a free Organization now"
-	}
-	fmt.Fprintf(out, "This is a preview environment and you have no Organization in it. To use its existing data, run %s and sign in with the account it was set up with.\n",
-		ansi.Cyan("astro login "+domain+" --force"))
-	return "Or create a temporary Organization in " + pr + " now (removed with the environment)"
 }
 
 // bootstrapOrganization creates a brand-new account's first organization and
@@ -621,7 +608,7 @@ func checkUserSession(c *config.Context, astroV1Client astrov1.APIClient, out io
 		create := signup
 		if !create {
 			var askErr error
-			if create, askErr = askToCreateOrganization(c.Domain, out); askErr != nil {
+			if create, askErr = askToCreateOrganization(); askErr != nil {
 				return askErr
 			}
 		}
@@ -815,7 +802,7 @@ func Switch(domain string, astroV1Client astrov1.APIClient, out io.Writer) error
 }
 
 // savedLogin also looks at the other hosts on the same identity provider
-// tenant: every PR preview shares one, so a login to one works for the rest.
+// tenant, where a login to one works for the rest.
 func (a *Authenticator) savedLogin(domain string, authConfig Config) (Result, bool) {
 	var candidates []config.Context
 	if c, err := context.GetContext(domain); err == nil {

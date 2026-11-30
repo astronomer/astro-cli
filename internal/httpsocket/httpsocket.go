@@ -28,8 +28,11 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/astronomer/astro-cli/pkg/domainutil"
 )
 
 const (
@@ -46,6 +49,27 @@ const (
 var DefaultHosts = []string{
 	"api.astronomer.io",
 	"*.astronomer.run",
+}
+
+// defaultHosts is DefaultHosts and the same hosts for each domain
+// domainutil.CloudDomainsEnv lists: its API, the API of each of its
+// subdomains when it is listed as *.<domain>, and the Airflow of its
+// Deployments, served under <name>.run for a domain <name>.io.
+func defaultHosts(getenv func(string) string) []string {
+	hosts := slices.Clone(DefaultHosts)
+	domains, parents := domainutil.ParseCloudDomains(getenv(domainutil.CloudDomainsEnv))
+	for _, d := range domains {
+		hosts = append(hosts, "api."+d)
+	}
+	for _, p := range parents {
+		hosts = append(hosts, "*.api."+p)
+	}
+	for _, d := range append(domains, parents...) {
+		if name, ok := strings.CutSuffix(d, ".io"); ok && !slices.Contains(hosts, "*."+name+".run") {
+			hosts = append(hosts, "*."+name+".run")
+		}
+	}
+	return hosts
 }
 
 // Install replaces http.DefaultTransport with one that sends requests for the
@@ -72,7 +96,7 @@ func Install(getenv func(string) string, notice func(socket string)) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", SocketEnv, err)
 	}
-	hosts := DefaultHosts
+	hosts := defaultHosts(getenv)
 	// Empty counts as unset, so ASTRO_HTTP_UNIX_SOCKET_HOSTS= in a wrapper's
 	// environment means the default rather than "no hosts".
 	if raw := strings.TrimSpace(getenv(HostsEnv)); raw != "" {

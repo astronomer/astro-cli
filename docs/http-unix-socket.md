@@ -15,6 +15,8 @@ Only requests for these hosts go to the socket:
 | `api.astronomer.io` | the Astro API |
 | `*.astronomer.run` | the Airflow API of Astro Deployments |
 
+Each domain listed in `ASTRO_CLOUD_DOMAINS` adds the same hosts for that domain.
+
 Everything else leaves the way it always did: local Airflow, Docker, the login server (`auth.*`), the CDN, the runtime catalog, package indexes, and other clouds' APIs. `HTTPS_PROXY` and friends still apply to those requests and never to the socket. Telemetry is posted to `api.astronomer.io`, so it reaches the socket like any other API request; `ASTRO_TELEMETRY_DISABLED=1` stops it.
 
 To choose the hosts yourself, set `ASTRO_HTTP_UNIX_SOCKET_HOSTS` to a comma-separated list. Each entry is a host name, or `*.suffix` for every host below `suffix` (not `suffix` itself). The list replaces the default rather than adding to it. An empty value means the default. An entry that is neither form is an error, reported before any command runs.

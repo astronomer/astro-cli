@@ -168,10 +168,10 @@ func TestEnvOutsideAProjectKeepsTheContextWorkspace(t *testing.T) {
 }
 
 func TestEnvSwitchesToTheProjectDomainLogin(t *testing.T) {
-	writeTestConfig(t, `context: astronomer-foo.io
+	writeTestConfig(t, `context: foo.example.com
 contexts:
-  astronomer-foo_io:
-    domain: astronomer-foo.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev-token
     workspace: cldevworkspace00000000001
     organization: dev-org
@@ -196,7 +196,7 @@ contexts:
 	require.NoError(t, err)
 	assert.Equal(t, "astronomer.io", os.Getenv("ASTRO_DOMAIN"))
 	assert.Contains(t, out, "using workspace Example on astronomer.io from pyproject.toml\n")
-	assert.Equal(t, "astronomer-foo.io", config.CFG.Context.GetHomeString())
+	assert.Equal(t, "foo.example.com", config.CFG.Context.GetHomeString())
 	mc.AssertExpectations(t)
 }
 
@@ -210,10 +210,10 @@ func TestEnvTakesAnUnlinkedDeploymentOnTheProjectDomain(t *testing.T) {
 		{"list", "--deployment", unlinkedDep},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			writeTestConfig(t, `context: astronomer-foo.io
+			writeTestConfig(t, `context: foo.example.com
 contexts:
-  astronomer-foo_io:
-    domain: astronomer-foo.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev-token
     workspace: cldevworkspace00000000001
     organization: dev-org
@@ -244,10 +244,10 @@ contexts:
 }
 
 func TestEnvWithNoLoginForTheProjectDomainSaysSo(t *testing.T) {
-	writeTestConfig(t, `context: astronomer-foo.io
+	writeTestConfig(t, `context: foo.example.com
 contexts:
-  astronomer-foo_io:
-    domain: astronomer-foo.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev-token
     organization: dev-org
 `)
@@ -262,10 +262,10 @@ contexts:
 }
 
 func TestEnvWithAnAPITokenStaysOnTheCurrentHost(t *testing.T) {
-	writeTestConfig(t, `context: astronomer-foo.io
+	writeTestConfig(t, `context: foo.example.com
 contexts:
-  astronomer-foo_io:
-    domain: astronomer-foo.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev-token
     workspace: cldevworkspace00000000001
     organization: dev-org

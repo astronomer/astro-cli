@@ -39,7 +39,7 @@ func TestRootPersistentPreRunERefusesAnAstroDomainThatIsNotAHost(t *testing.T) {
 	assert.Contains(t, err.Error(), "ASTRO_DOMAIN")
 	assert.False(t, setupRan, "setup ran with ASTRO_DOMAIN refused")
 
-	t.Setenv("ASTRO_DOMAIN", "https://cloud.astronomer-foo.io/")
+	t.Setenv("ASTRO_DOMAIN", "https://cloud.foo.example.com/")
 	require.NoError(t, CreateRootPersistentPreRunE(nil)(&cobra.Command{Use: "list"}, nil))
 	assert.True(t, setupRan)
 }

@@ -169,7 +169,7 @@ func (s *Suite) TestIsAstronomerRegistry() {
 		},
 		{
 			name: "lookalike registry",
-			args: args{registry: "images.astronomer-foo.cloud"},
+			args: args{registry: "images.example.cloud"},
 			want: false,
 		},
 		{
@@ -222,7 +222,7 @@ func (s *Suite) TestIsAstronomerRegistryHost() {
 	for registry, want := range map[string]bool{
 		astronomerRegistries[0]:                    true,
 		"images.astronomer.cloud/":                 true,
-		"images.astronomer-foo.cloud":              false,
+		"images.example.cloud":                     false,
 		"Images.Astronomer.Cloud":                  true,
 		"images.astronomer.cloud.attacker.example": false,
 		"evil.example/images.astronomer.cloud":     false,

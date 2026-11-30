@@ -43,7 +43,7 @@ func (s *CmdSuite) TestAuthTokenHasForce() {
 func (s *CmdSuite) TestLogin() {
 	buf := new(bytes.Buffer)
 	cloudDomain := "astronomer.io"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
 		s.Equal(cloudDomain, domain)
@@ -91,8 +91,8 @@ func (s *CmdSuite) TestLoginSignup() {
 	}
 	buf := new(bytes.Buffer)
 
-	// The config holds a context for astronomer.io and none for astronomer-foo.io.
-	const knownDomain, newDomain = "astronomer.io", "astronomer-foo.io"
+	// The config holds a context for astronomer.io and none for foo.example.com.
+	const knownDomain, newDomain = "astronomer.io", "foo.example.com"
 
 	signup, signin = true, false
 	s.NoError(login([]string{knownDomain}, nil, buf))
@@ -113,8 +113,8 @@ func (s *CmdSuite) TestLoginSignup() {
 }
 
 func (s *CmdSuite) TestLoginSignupNewProductionAccount() {
-	// The config holds a context for astronomer-foo.io and none for astronomer.io.
-	testUtil.InitTestConfig(testUtil.CloudDevPlatform)
+	// The config holds a context for foo.example.com and none for astronomer.io.
+	testUtil.InitTestConfig(testUtil.CloudFooPlatform)
 	s.T().Cleanup(func() { token = "" })
 
 	var got bool
@@ -145,9 +145,9 @@ func (s *CmdSuite) TestLoginShortNames() {
 		return nil
 	}
 	tests := map[string]string{
-		"prod":                      "astronomer.io",
-		"astronomer-foo.io":         "astronomer-foo.io",
-		"pr12345.astronomer-foo.io": "pr12345.astronomer-foo.io",
+		"prod":                     "astronomer.io",
+		"foo.example.com":          "foo.example.com",
+		"env12345.foo.example.com": "env12345.foo.example.com",
 	}
 	for name, want := range tests {
 		s.NoError(login([]string{name}, nil, new(bytes.Buffer)))
@@ -251,7 +251,7 @@ func (s *CmdSuite) TestLoginTokenAndOAuthConflict() {
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.T().Cleanup(func() { token, oAuth = "", false })
 
-	_, err := executeCommand("login", "astronomer_dev.com", "--token-login", "ci-token", "--oauth")
+	_, err := executeCommand("login", "apc.example.net", "--token-login", "ci-token", "--oauth")
 	s.ErrorContains(err, "[token-login oauth]")
 }
 
@@ -270,7 +270,7 @@ func (s *CmdSuite) TestLoginPassesTheTokenToAPC() {
 	token = "ci-token"
 
 	testUtil.InitTestConfig(testUtil.Initial)
-	s.NoError(login([]string{"astronomer_dev.com"}, nil, new(bytes.Buffer)))
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.NoError(login([]string{}, nil, new(bytes.Buffer)))
 	s.Equal([]string{"ci-token", "ci-token"}, got)
@@ -293,7 +293,7 @@ func (s *CmdSuite) TestLoginEmailVerificationPending() {
 
 func (s *CmdSuite) TestLogout() {
 	localDomain := "localhost"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	origCloudLogout, origAPCLogout := cloudLogout, apcLogout
 	defer func() { cloudLogout, apcLogout = origCloudLogout, origAPCLogout }()
@@ -356,7 +356,7 @@ func (s *CmdSuite) TestLogoutExpandsShortNames() {
 		return nil
 	}
 
-	for short, host := range map[string]string{"prod": "astronomer.io", "astronomer-foo.io": "astronomer-foo.io", "pr41523.astronomer-foo.io": "pr41523.astronomer-foo.io"} {
+	for short, host := range map[string]string{"prod": "astronomer.io", "foo.example.com": "foo.example.com", "env41523.foo.example.com": "env41523.foo.example.com"} {
 		s.NoError(logout([]string{short}, io.Discard))
 		s.Equal(host, loggedOut)
 	}
