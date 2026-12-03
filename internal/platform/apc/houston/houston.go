@@ -133,6 +133,10 @@ func NewHTTPClient() *httputil.HTTPClient {
 		TLSHandshakeTimeout: time.Duration(dialTimeout) * time.Second,
 		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.CFG.HoustonSkipVerifyTLS.GetBool()},
 	}
+	// Every Houston request is a POST, and a login's carries the password in
+	// its body, which a followed 307 or 308 resends: a redirect is followed
+	// only on the same host (an http-to-https upgrade included).
+	httpClient.HTTPClient.CheckRedirect = httputil.RefuseCrossHostRedirect
 	return httpClient
 }
 

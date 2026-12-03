@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/pkg/errors"
 	"golang.org/x/net/context/ctxhttp"
@@ -66,6 +67,28 @@ func RefuseDowngradeRedirect(req *http.Request, via []*http.Request) error {
 		return ErrDowngradeRedirect
 	}
 	return nil
+}
+
+// ErrCrossHostRedirect is a redirect to another host, which
+// RefuseCrossHostRedirect does not follow.
+var ErrCrossHostRedirect = errors.New("redirected to another host; not following it")
+
+// RefuseCrossHostRedirect is RefuseDowngradeRedirect for a client whose
+// requests carry a credential in their body, which net/http resends on a 307
+// or a 308 to wherever it points: Go drops Authorization on a redirect to
+// another host, but not a body. It follows a redirect only to the same host
+// (an upgrade from http to https on it included) and refuses one to any other.
+func RefuseCrossHostRedirect(req *http.Request, via []*http.Request) error {
+	if err := RefuseDowngradeRedirect(req, via); err != nil {
+		return err
+	}
+	// Host is the host and an explicit port, so an upgrade to https on the
+	// default port is the same host.
+	from, to := via[0].URL, req.URL
+	if strings.EqualFold(from.Host, to.Host) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s to %s", ErrCrossHostRedirect, from.Host, to.Host)
 }
 
 // RefuseDowngrades wraps next so that a request a client makes by following a
