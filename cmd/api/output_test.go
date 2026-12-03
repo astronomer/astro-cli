@@ -403,6 +403,26 @@ func TestResponseTextReachesATerminalWithoutEscapes(t *testing.T) {
 	}
 }
 
+// A JSON response printed whole, the default, shows its strings as text on a
+// terminal: the encoder already escapes control characters, and a character
+// that reorders or hides text (a right-to-left override) is dropped too. A
+// pipe gets the value as the response had it.
+func TestJSONResponseStringsReachATerminalAsText(t *testing.T) {
+	body := []byte(`{"run_id":"run_` + "\u202e" + `gnp.exe","n":1}`)
+	t.Run("to a terminal", func(t *testing.T) {
+		standInTerminal(t)
+		var buf bytes.Buffer
+		require.NoError(t, writeColorizedJSON(&buf, body, false, "  "))
+		assert.NotContains(t, buf.String(), "\u202e")
+		assert.Contains(t, buf.String(), `"run_gnp.exe"`)
+	})
+	t.Run("to a pipe", func(t *testing.T) {
+		var buf bytes.Buffer
+		require.NoError(t, writeColorizedJSON(&buf, body, false, "  "))
+		assert.Contains(t, buf.String(), "\u202e")
+	})
+}
+
 // A template's own color calls still color on a terminal: only the response's
 // strings are cleaned, not what the template adds.
 func TestTemplateColorsSurviveOnATerminal(t *testing.T) {

@@ -196,6 +196,13 @@ func writeColorizedJSON(w io.Writer, data []byte, colorize bool, indent string) 
 		return writeErr
 	}
 
+	// To a terminal its strings are shown as text (linesIn): the encoder
+	// escapes control characters, but not one that reorders or hides text.
+	// A pipe gets the value as it came.
+	if isTerminal(w) {
+		v = linesIn(v)
+	}
+
 	enc := jsoncolor.NewEncoder(w)
 	enc.SetIndent("", indent)
 	enc.SetEscapeHTML(false)
