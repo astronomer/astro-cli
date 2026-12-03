@@ -599,6 +599,24 @@ func TestLookupResolvesNativeConnection(t *testing.T) {
 	require.Equal(t, "require", conn.ConnExtra["sslmode"])
 }
 
+// A revealed native connection is still a secret: its value is a whole
+// connection, password included, so a type warning never quotes it back.
+func TestARevealedConnectionIsSecret(t *testing.T) {
+	mc := typedClient(map[astrov1.ListEnvironmentObjectsParamsObjectType][]astrov1.EnvironmentObject{
+		astrov1.CONNECTION: {connObj("db_main", &astrov1.EnvironmentObjectConnection{
+			Type: "postgres", Host: ptr("db.example.com"), Login: ptr("admin"), Password: ptr("s3cret"),
+		})},
+	})
+	p := loggedInProvider(t, mc, true)
+
+	v, ok := p.Lookup("AIRFLOW_CONN_DB_MAIN")
+	require.True(t, ok, "revealed, the connection resolves")
+	require.Contains(t, v, "s3cret")
+	s, ok := p.(envresolve.Secrecy)
+	require.True(t, ok)
+	require.True(t, s.Secret("AIRFLOW_CONN_DB_MAIN"))
+}
+
 // The platform takes an Airflow variable's own key or one already in env form,
 // and both must answer the one key a declaration looks up.
 func TestLookupResolvesAirflowVarByEitherKeyForm(t *testing.T) {

@@ -416,7 +416,9 @@ func indexObject(out map[string]objectValue, obj *astrov1.EnvironmentObject, sho
 			out[key] = objectValue{isSecret: true, native: true}
 			return
 		}
-		out[key] = objectValue{value: value, native: true}
+		// Revealed, its value is still a whole connection, credentials and
+		// all, so a warning about it never quotes it back (Secret).
+		out[key] = objectValue{value: value, isSecret: true, native: true}
 	case astrov1.EnvironmentObjectObjectTypeMETRICSEXPORT:
 		// A deployment telemetry concern, out of scope. fetch does not ask for
 		// the type, so this is a defensive guard.
