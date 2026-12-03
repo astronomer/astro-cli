@@ -98,11 +98,46 @@ func (o BundleOutput) publishSync(result *BundleSyncResult, plan *bundleSyncPlan
 	return o.Result.Emit(result, text)
 }
 
-// localDigests returns the digest of each file, by its path relative to localDir.
-func localDigests(localDir string, files []string) (map[string]string, error) {
+// openLocalRoot opens dir, which must exist, as the root every local read,
+// write and delete of a sync goes through, so none of them leaves it.
+func openLocalRoot(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	return root, errors.Wrapf(err, "failed to read %s", dir)
+}
+
+// openLocalFile opens the regular file at relPath under root. A path that is
+// not one, or was one when the directory was scanned and is not now, is an
+// error, which a plain open would not report for a link or a pipe put in its place.
+func openLocalFile(root *os.Root, relPath string) (*os.File, fs.FileInfo, error) {
+	name := filepath.FromSlash(relPath)
+	notRegular := fmt.Errorf("%s is not a regular file", filepath.Join(root.Name(), name))
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, notRegular
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err = file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = notRegular
+	}
+	if err != nil {
+		file.Close()
+		return nil, nil, err
+	}
+	return file, info, nil
+}
+
+// localDigests returns the digest of each file, by its path relative to root.
+func localDigests(root *os.Root, files []string) (map[string]string, error) {
 	digests := make(map[string]string, len(files))
 	for _, relPath := range files {
-		file, err := os.Open(filepath.Join(localDir, filepath.FromSlash(relPath)))
+		file, _, err := openLocalFile(root, relPath)
 		if err != nil {
 			return nil, err
 		}
@@ -245,12 +280,17 @@ func syncToBundle(ctx httpContext.Context, src string, dst BundlePath, opts *Bun
 	if err != nil {
 		return err
 	}
+	root, err := openLocalRoot(src)
+	if err != nil {
+		return err
+	}
+	defer root.Close() //nolint:errcheck // a directory handle; nothing is flushed by closing it
 	if opts.Watch {
 		target, err := openSyncTarget(ctx, dst, opts.ExpectedVersion, filter, wsID, deploymentID, astroV1Client, astroV1Alpha1Client)
 		if err != nil {
 			return err
 		}
-		return target.watch(ctx, src, opts.Filter, filter, !opts.NoDelete, out, astroV1Alpha1StreamClient)
+		return target.watch(ctx, src, root, opts.Filter, filter, !opts.NoDelete, out, astroV1Alpha1StreamClient)
 	}
 
 	files, skipped, err := localFiles(src, filter)
@@ -261,7 +301,7 @@ func syncToBundle(ctx httpContext.Context, src string, dst BundlePath, opts *Bun
 	if err != nil {
 		return err
 	}
-	local, err := localDigests(src, files)
+	local, err := localDigests(root, files)
 	if err != nil {
 		return err
 	}
@@ -277,7 +317,7 @@ func syncToBundle(ctx httpContext.Context, src string, dst BundlePath, opts *Bun
 		result.Version = target.version
 		return out.publishSync(result, plan, target.name, syncUnchangedLine(src, dst.String(), target.version, plan, opts.DryRun), false)
 	}
-	version, err := target.write(ctx, src, local, plan, astroV1Alpha1StreamClient)
+	version, err := target.write(ctx, root, local, plan, astroV1Alpha1StreamClient)
 	if err != nil {
 		return err
 	}
@@ -326,12 +366,12 @@ func (t *bundleSyncTarget) plan(local map[string]string, deleteExtras bool) *bun
 	return plan
 }
 
-// write applies plan from the local files under src as one merging write, which
+// write applies plan from the local files under root as one merging write, which
 // fails if the bundle is no longer at t.version, and returns the version it
 // created.
-func (t *bundleSyncTarget) write(ctx httpContext.Context, src string, local map[string]string, plan *bundleSyncPlan, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) (string, error) {
+func (t *bundleSyncTarget) write(ctx httpContext.Context, root *os.Root, local map[string]string, plan *bundleSyncPlan, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) (string, error) {
 	params := bundleDirectoryParams(t.path.Path, string(astrov1alpha1.WriteBundleDirectoryParamsIfExistsMERGE), t.version)
-	version, err := uploadBundleDirectory(ctx, src, plan, params, t.ref, astroV1Alpha1StreamClient)
+	version, err := uploadBundleDirectory(ctx, root, plan, params, t.ref, astroV1Alpha1StreamClient)
 	if err != nil {
 		return "", err
 	}
@@ -376,13 +416,20 @@ func syncFromBundle(ctx httpContext.Context, src BundlePath, dst string, opts *B
 	}
 	local := map[string]string{}
 	skipped := 0
+	// root is nil while dst does not exist, which a download that writes creates.
+	var root *os.Root
 	if info != nil {
+		root, err = openLocalRoot(dst)
+		if err != nil {
+			return err
+		}
+		defer root.Close() //nolint:errcheck // a directory handle; nothing is flushed by closing it
 		var files []string
 		files, skipped, err = localFiles(dst, filter)
 		if err != nil {
 			return err
 		}
-		local, err = localDigests(dst, files)
+		local, err = localDigests(root, files)
 		if err != nil {
 			return err
 		}
@@ -400,11 +447,16 @@ func syncFromBundle(ctx httpContext.Context, src BundlePath, dst string, opts *B
 	if src.Path != "" && len(listing.Files) == 0 {
 		return fmt.Errorf("%s holds no files", src)
 	}
+	err = checkListedPaths(listing)
+	if err != nil {
+		return err
+	}
 	remote, err := bundleDigests(listing, src, filter)
 	if err != nil {
 		return err
 	}
 	plan := planBundleSync(remote, local, !opts.NoDelete)
+	skipped += dropExcludedTransfers(plan, newLocalNames(root, localFold()), dst, filter)
 	localName := func(relPath string) string {
 		return filepath.Join(dst, filepath.FromSlash(relPath))
 	}
@@ -430,7 +482,7 @@ func syncFromBundle(ctx httpContext.Context, src BundlePath, dst string, opts *B
 			return err
 		}
 	}
-	err = applyDownload(ctx, src.Path, version, dst, plan, blocking, b, astroV1Alpha1StreamClient)
+	err = applyDownload(ctx, src.Path, version, dst, root, plan, blocking, b, astroV1Alpha1StreamClient)
 	if err != nil {
 		return err
 	}
@@ -439,11 +491,12 @@ func syncFromBundle(ctx httpContext.Context, src BundlePath, dst string, opts *B
 	return out.publishSync(result, plan, localName, fmt.Sprintf("Synced %s at version %s to %s: %s", src, version, dst, plan.summary()), false)
 }
 
-// applyDownload applies plan to localDir from dir in a bundle at version. The
+// applyDownload applies plan to localDir, which root is open on (nil when the
+// directory does not exist yet), from dir in a bundle at version. The
 // download starts before anything changes, so a request that fails changes
 // nothing; then the deletes in blocking make way for the transfers, which are
 // written before the other deletes.
-func applyDownload(ctx httpContext.Context, dir, version, localDir string, plan *bundleSyncPlan, blocking map[string]bool, b bundleRef, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
+func applyDownload(ctx httpContext.Context, dir, version, localDir string, root *os.Root, plan *bundleSyncPlan, blocking map[string]bool, b bundleRef, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
 	transfers := slices.Concat(plan.added, plan.updated)
 	if len(transfers) > 0 {
 		archive, _, err := openBundleDirectory(ctx, dir, version, b, astroV1Alpha1StreamClient)
@@ -451,8 +504,15 @@ func applyDownload(ctx httpContext.Context, dir, version, localDir string, plan 
 			return err
 		}
 		defer archive.Close()
+		if root == nil {
+			root, err = createLocalRoot(localDir)
+			if err != nil {
+				return err
+			}
+			defer root.Close() //nolint:errcheck // a directory handle; nothing is flushed by closing it
+		}
 		for relPath := range blocking {
-			err = removeLocalFile(localDir, relPath)
+			err = removeLocalFile(root, relPath)
 			if err != nil {
 				return err
 			}
@@ -461,7 +521,7 @@ func applyDownload(ctx httpContext.Context, dir, version, localDir string, plan 
 		for _, relPath := range transfers {
 			wanted[relPath] = true
 		}
-		_, err = unpackBundleDirectory(ctx, archive, localDir, func(relPath string) bool {
+		_, err = unpackBundleFiles(ctx, archive, root, func(relPath string) bool {
 			return wanted[relPath]
 		})
 		if err != nil {
@@ -472,7 +532,7 @@ func applyDownload(ctx httpContext.Context, dir, version, localDir string, plan 
 		if blocking[relPath] {
 			continue
 		}
-		err := removeLocalFile(localDir, relPath)
+		err := removeLocalFile(root, relPath)
 		if err != nil {
 			return err
 		}
@@ -546,15 +606,15 @@ func blockingDeletes(localDir string, deleted, transfers []string) (map[string]b
 	return blocking, nil
 }
 
-// removeLocalFile removes the file at relPath under localDir, and then each of
-// its parent directories below localDir that the removal left empty.
-func removeLocalFile(localDir, relPath string) error {
-	err := os.Remove(filepath.Join(localDir, filepath.FromSlash(relPath)))
+// removeLocalFile removes the file at relPath under root, and then each of
+// its parent directories below root that the removal left empty.
+func removeLocalFile(root *os.Root, relPath string) error {
+	err := root.Remove(filepath.FromSlash(relPath))
 	if err != nil {
 		return err
 	}
 	for dir := path.Dir(relPath); dir != "."; dir = path.Dir(dir) {
-		if os.Remove(filepath.Join(localDir, filepath.FromSlash(dir))) != nil {
+		if root.Remove(filepath.FromSlash(dir)) != nil {
 			return nil
 		}
 	}
