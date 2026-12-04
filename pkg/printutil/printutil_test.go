@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+
+	"github.com/astronomer/astro-cli/pkg/input"
 )
 
 type Suite struct {
@@ -297,4 +299,21 @@ func (s *Suite) TestTablePrintIsPlainWhenNotATerminal() {
 	var buf bytes.Buffer
 	s.NoError(tab.Print(&buf))
 	s.Equal("KEY\tVALUE\nA\t1\nLONGER_KEY\t\n", buf.String(), "no color, no padding, no success message")
+}
+
+func (s *Suite) TestTableMessagesToAPipeAreText() {
+	var out, notices bytes.Buffer
+	w := input.WithNotices(&out, &notices)
+
+	t := &Table{Header: []string{"NAME"}, SuccessMsg: "x\x1b]52;c;AAAA\x07y\nnext"}
+	t.AddRow([]string{"a"}, false)
+	s.NoError(t.Print(w))
+	s.Equal("NAME\na\n", out.String())
+	s.Equal("xy\nnext\n", notices.String())
+
+	out.Reset()
+	notices.Reset()
+	empty := &Table{Header: []string{"NAME"}, NoResultsMsg: "none\x1b[2J here\x07"}
+	s.NoError(empty.Print(w))
+	s.Equal("none here\n", notices.String())
 }

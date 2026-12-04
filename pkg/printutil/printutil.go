@@ -89,12 +89,17 @@ func (t *Table) Print(out io.Writer) error {
 	plain := !input.IsTerminalWriter(out)
 	// The messages are for a person. To a terminal they follow the table as
 	// they always have; to a pipe they go to stderr, and stdout is the table.
+	// A message can quote a name from an API, so on the plain path it is
+	// written as lines of text. To a terminal, out already filters (the
+	// renderer hands it a TerminalWriter).
 	msgTo := out
+	msg := func(s string) string { return s }
 	if plain {
 		msgTo = input.NoticesFor(out)
+		msg = input.Lines
 	}
 	if len(t.Rows) == 0 && t.NoResultsMsg != "" {
-		fmt.Fprintln(msgTo, t.NoResultsMsg)
+		fmt.Fprintln(msgTo, msg(t.NoResultsMsg))
 		if plain {
 			fmt.Fprintln(out, strings.Join(t.Header, "\t"))
 		}
@@ -109,7 +114,7 @@ func (t *Table) Print(out io.Writer) error {
 	}
 
 	if t.SuccessMsg != "" {
-		fmt.Fprintln(msgTo, t.SuccessMsg)
+		fmt.Fprintln(msgTo, msg(t.SuccessMsg))
 	}
 	return nil
 }
