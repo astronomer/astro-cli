@@ -90,7 +90,9 @@ type provider struct {
 
 // objectValue is one env-var-keyed Environment Manager object, indexed by its
 // objectKey (already the Airflow env-var key). value is empty for a secret the
-// fetch did not or could not reveal.
+// fetch did not or could not reveal. isSecret is set for every native
+// connection, a revealed one with its value included: that value is a whole
+// connection, credentials and all, so Secret reports it.
 type objectValue struct {
 	value    string
 	isSecret bool
