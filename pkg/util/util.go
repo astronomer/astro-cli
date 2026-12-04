@@ -157,8 +157,6 @@ func Filter[T any](ss []T, test func(T) bool) (ret []T) {
 func IsAstronomerRegistry(registry string) bool {
 	validRegistries := []string{
 		"images.astronomer.cloud",
-		"images.astronomer-dev.cloud",
-		"images.astronomer-stage.cloud",
 	}
 
 	for _, validRegistry := range validRegistries {

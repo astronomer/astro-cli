@@ -122,6 +122,12 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	// domain and parses the response without hitting live environments.
 	originalHTTPClient := httpClient
 	t.Cleanup(func() { httpClient = originalHTTPClient })
+	// The other Astro domains are saved with the API host a login found.
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	for domain, host := range map[string]string{"foo.example.com": "api.foo.example.com", "bar.example.com": "api.bar.example.com", "env1234.foo.example.com": "env1234.api.foo.example.com"} {
+		c := config.Context{Domain: domain, APIHost: host}
+		assert.NoError(t, c.SetContext())
+	}
 
 	responses := map[string]Config{
 		"https://api.astronomer.io/private/v1alpha1/cli/auth-config": {
@@ -129,17 +135,17 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 			Audience:  "astronomer-ee",
 			DomainURL: "https://auth.astronomer.io/",
 		},
-		"https://api.astronomer-dev.io/private/v1alpha1/cli/auth-config": {
+		"https://api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-dev.io/",
+			DomainURL: "https://auth.foo.example.com/",
 		},
-		"https://api.astronomer-stage.io/private/v1alpha1/cli/auth-config": {
+		"https://api.bar.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "jsarDat3BeDXZ1monEAeqJPOvRvterpm",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-stage.io/",
+			DomainURL: "https://auth.bar.example.com/",
 		},
-		"https://pr1234.api.astronomer-dev.io/private/v1alpha1/cli/auth-config": {
+		"https://env1234.api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "client-id",
 			Audience:  "audience",
 			DomainURL: "https://myURL.com/",
@@ -182,40 +188,40 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-dev.io"
+	domain = "foo.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-dev.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.foo.example.com/")
 
-	domain = "fail.astronomer-dev.io"
+	domain = "fail.foo.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-stage.io"
+	domain = "bar.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "jsarDat3BeDXZ1monEAeqJPOvRvterpm")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-stage.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.bar.example.com/")
 
-	domain = "fail.astronomer-stage.io"
+	domain = "fail.bar.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "fail.astronomer-perf.io"
+	domain = "fail.baz.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	t.Run("pr preview is a valid domain", func(t *testing.T) {
-		domain = "pr1234.astronomer-dev.io"
+	t.Run("a subdomain is a valid domain", func(t *testing.T) {
+		domain = "env1234.foo.example.com"
 		actual, err = FetchDomainAuthConfig(domain)
 		assert.NoError(t, err)
 		assert.Equal(t, actual.ClientID, "client-id")
@@ -763,8 +769,8 @@ func TestLogin(t *testing.T) {
 		mockV1Client.AssertExpectations(t)
 		mockV1Client.AssertExpectations(t)
 	})
-	t.Run("can login to a pr preview environment successfully", func(t *testing.T) {
-		testUtil.InitTestConfig(testUtil.CloudPrPreview)
+	t.Run("can login to a subdomain successfully", func(t *testing.T) {
+		testUtil.InitTestConfig(testUtil.CloudSubdomain)
 		// mocking this as once a PR closes, test would fail
 		mockAuthConfigResponse := Config{
 			ClientID:  "client-id",
@@ -800,7 +806,10 @@ func TestLogin(t *testing.T) {
 		mockV1Client.On("GetSelfUserWithResponse", mock.Anything, mock.Anything).Return(&mockGetSelfResponse, nil).Once()
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&mockOrganizationsResponse, nil).Once()
 
-		err = Login("pr5723.cloud.astronomer-dev.io", "", mockV1Client, os.Stdout, false)
+		// A login found this subdomain's API and saved it.
+		saved := config.Context{Domain: "env5723.foo.example.com", APIHost: "env5723.api.foo.example.com"}
+		assert.NoError(t, saved.SetContext())
+		err = Login("env5723.cloud.foo.example.com", "", mockV1Client, os.Stdout, false)
 		assert.NoError(t, err)
 		mockV1Client.AssertExpectations(t)
 		mockV1Client.AssertExpectations(t)
@@ -989,7 +998,7 @@ func TestLogout(t *testing.T) {
 		current, err := config.GetCurrentContext()
 		assert.NoError(t, err)
 		loggedIn(t, current)
-		other := config.Context{Domain: "astronomer-dev.io", Token: "Bearer other-token", RefreshToken: "other-refresh-token"}
+		other := config.Context{Domain: "foo.example.com", Token: "Bearer other-token", RefreshToken: "other-refresh-token"}
 		assert.NoError(t, other.SetContext())
 
 		assert.NoError(t, Logout(other.Domain, new(bytes.Buffer)))
@@ -1081,4 +1090,40 @@ func Test_writeResultToContext(t *testing.T) {
 
 	// test after changes
 	assertConfigContents("Bearer new_token", "new_refresh_token", time.Now().Add(1234*time.Second), "test.user@astronomer.io")
+}
+
+// DetectAPIHost asks each place an Astro API may be for the login
+// configuration, without a token, and takes the first that answers with one.
+func TestDetectAPIHost(t *testing.T) {
+	originalHTTPClient := httpClient
+	t.Cleanup(func() { httpClient = originalHTTPClient })
+	var asked []string
+	httpClient = testUtil.NewTestClient(func(req *http.Request) *http.Response {
+		asked = append(asked, req.URL.Host)
+		assert.Empty(t, req.Header.Get("Authorization"))
+		body := `{"message":"not found"}`
+		status := http.StatusNotFound
+		switch req.URL.Host {
+		case "env1.api.foo.example.com", "api.foo.example.com":
+			body, status = `{"clientId":"id","audience":"aud","domainUrl":"https://auth.example.com/"}`, http.StatusOK
+		case "api.env2.foo.example.com":
+			body, status = `{"anything":"else"}`, http.StatusOK
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewBufferString(body)), Header: make(http.Header)}
+	})
+
+	host, ok := DetectAPIHost("foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "api.foo.example.com", host)
+
+	asked = nil
+	host, ok = DetectAPIHost("env1.foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "env1.api.foo.example.com", host)
+	assert.Equal(t, []string{"api.env1.foo.example.com", "env1.api.foo.example.com"}, asked)
+
+	_, ok = DetectAPIHost("env2.foo.example.com")
+	assert.False(t, ok, "a 200 that is not a login configuration is not an Astro API")
+	_, ok = DetectAPIHost("apc.example.net")
+	assert.False(t, ok)
 }

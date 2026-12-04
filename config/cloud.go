@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"io"
 	"strings"
 
@@ -56,7 +57,11 @@ func (c *Context) GetPublicRESTAPIURL(version string) string {
 		return CFG.LocalCore.GetString() + "/" + version
 	}
 
-	return domainutil.GetURLToEndpoint(apiProtocol(), domainutil.FormatDomain(c.Domain), version)
+	domain := domainutil.FormatDomain(c.Domain)
+	if host := cmp.Or(c.APIHost, SavedAPIHost(domain)); host != "" {
+		return domainutil.URLOnHost(apiProtocol(), host, version)
+	}
+	return domainutil.GetURLToEndpoint(apiProtocol(), domain, version)
 }
 
 // apiProtocol is the scheme the API URLs are built with: cloud.api.protocol

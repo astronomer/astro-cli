@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -34,6 +35,10 @@ type Context struct {
 	Token               string `mapstructure:"token"`
 	RefreshToken        string `mapstructure:"refreshtoken"`
 	UserEmail           string `mapstructure:"user_email"`
+	// APIHost is the host of the Astro API for a domain other than
+	// astronomer.io, which astro login found and saved. A context with one is
+	// an Astro context.
+	APIHost string `mapstructure:"api_host"`
 }
 
 // GetCurrentContext looks up current context and gets corresponding Context struct
@@ -132,6 +137,10 @@ func (c *Context) SetContext() error {
 		"refreshtoken":         c.RefreshToken,
 		"user_email":           c.UserEmail,
 	}
+	// A context rewritten without the API host keeps the one login found.
+	if apiHost := cmp.Or(c.APIHost, SavedAPIHost(c.Domain)); apiHost != "" {
+		context["api_host"] = apiHost
+	}
 
 	viperHome.Set(contextsKey+"."+key, context)
 	err = saveConfig(viperHome, HomeConfigFile)
@@ -140,6 +149,33 @@ func (c *Context) SetContext() error {
 	}
 
 	return nil
+}
+
+// SetAPIHost records the host of this context's Astro API, which makes it an
+// Astro context.
+func (c *Context) SetAPIHost(host string) error {
+	cKey, err := c.GetContextKey()
+	if err != nil {
+		return err
+	}
+	return setContextField(cKey, "api_host", host)
+}
+
+// SavedAPIHost is the Astro API host saved for domain, or "" when there is
+// none: domain is astronomer.io, not an Astro domain, or not logged in to.
+func SavedAPIHost(domain string) string {
+	c := Context{Domain: domain}
+	saved, err := c.GetContext()
+	if err != nil {
+		return ""
+	}
+	return saved.APIHost
+}
+
+// APIHostFor is the host of domain's Astro API: the one login saved, else
+// api.<domain>.
+func APIHostFor(domain string) string {
+	return cmp.Or(SavedAPIHost(domain), "api."+domain)
 }
 
 // SetContextKey saves a single context key value pair

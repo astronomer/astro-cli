@@ -2472,22 +2472,22 @@ func (s *Suite) TestGetDeploymentURL() {
 	workspaceID := "workspace-id"
 
 	s.Run("returns deploymentURL for dev environment", func() {
-		testUtil.InitTestConfig(testUtil.CloudDevPlatform)
-		expectedURL := "cloud.astronomer-dev.io/workspace-id/deployments/deployment-id"
+		testUtil.InitTestConfig(testUtil.CloudFooPlatform)
+		expectedURL := "cloud.foo.example.com/workspace-id/deployments/deployment-id"
 		actualURL, err := GetDeploymentURL(deploymentID, workspaceID)
 		s.NoError(err)
 		s.Equal(expectedURL, actualURL)
 	})
 	s.Run("returns deploymentURL for stage environment", func() {
-		testUtil.InitTestConfig(testUtil.CloudStagePlatform)
-		expectedURL := "cloud.astronomer-stage.io/workspace-id/deployments/deployment-id"
+		testUtil.InitTestConfig(testUtil.CloudBarPlatform)
+		expectedURL := "cloud.bar.example.com/workspace-id/deployments/deployment-id"
 		actualURL, err := GetDeploymentURL(deploymentID, workspaceID)
 		s.NoError(err)
 		s.Equal(expectedURL, actualURL)
 	})
 	s.Run("returns deploymentURL for perf environment", func() {
-		testUtil.InitTestConfig(testUtil.CloudPerfPlatform)
-		expectedURL := "cloud.astronomer-perf.io/workspace-id/deployments/deployment-id"
+		testUtil.InitTestConfig(testUtil.CloudBazPlatform)
+		expectedURL := "cloud.baz.example.com/workspace-id/deployments/deployment-id"
 		actualURL, err := GetDeploymentURL(deploymentID, workspaceID)
 		s.NoError(err)
 		s.Equal(expectedURL, actualURL)
@@ -2499,9 +2499,9 @@ func (s *Suite) TestGetDeploymentURL() {
 		s.NoError(err)
 		s.Equal(expectedURL, actualURL)
 	})
-	s.Run("returns deploymentURL for pr preview environment", func() {
-		testUtil.InitTestConfig(testUtil.CloudPrPreview)
-		expectedURL := "cloud.astronomer-dev.io/workspace-id/deployments/deployment-id"
+	s.Run("returns deploymentURL for a subdomain", func() {
+		testUtil.InitTestConfig(testUtil.CloudSubdomain)
+		expectedURL := "cloud.foo.example.com/workspace-id/deployments/deployment-id"
 		actualURL, err := GetDeploymentURL(deploymentID, workspaceID)
 		s.NoError(err)
 		s.Equal(expectedURL, actualURL)

@@ -17,14 +17,23 @@ import (
 const (
 	LocalPlatform         = "local"
 	CloudPlatform         = "cloud"
-	CloudDevPlatform      = "dev"
-	CloudPerfPlatform     = "perf"
-	CloudStagePlatform    = "stage"
-	CloudPrPreview        = "prpreview"
+	CloudFooPlatform      = "foo"
+	CloudBazPlatform      = "baz"
+	CloudBarPlatform      = "bar"
+	CloudSubdomain        = "subdomain"
 	SoftwarePlatform      = "software"
 	Initial               = "initial"
 	ErrorReturningContext = "error"
 )
+
+// testAPIHosts are the saved Astro API hosts of the test platforms whose
+// domain is not astronomer.io.
+var testAPIHosts = map[string]string{
+	CloudFooPlatform: "api.foo.example.com",
+	CloudBarPlatform: "api.bar.example.com",
+	CloudBazPlatform: "api.baz.example.com",
+	CloudSubdomain:   "env1234.api.foo.example.com",
+}
 
 var perm os.FileMode = 0o600
 
@@ -74,27 +83,32 @@ disable_env_objects: false
 	switch platform {
 	case CloudPlatform:
 		testConfig = fmt.Sprintf(testConfig, "astronomer.io", strings.Replace("astronomer.io", ".", "_", -1), "astronomer.io")
-	case CloudDevPlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-dev.io", strings.Replace("astronomer-dev.io", ".", "_", -1), "astronomer-dev.io")
-	case CloudStagePlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-stage.io", strings.Replace("astronomer-stage.io", ".", "_", -1), "astronomer-stage.io")
-	case CloudPerfPlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer-perf.io", strings.Replace("astronomer-perf.io", ".", "_", -1), "astronomer-perf.io")
+	case CloudFooPlatform:
+		testConfig = fmt.Sprintf(testConfig, "foo.example.com", strings.Replace("foo.example.com", ".", "_", -1), "foo.example.com")
+	case CloudBarPlatform:
+		testConfig = fmt.Sprintf(testConfig, "bar.example.com", strings.Replace("bar.example.com", ".", "_", -1), "bar.example.com")
+	case CloudBazPlatform:
+		testConfig = fmt.Sprintf(testConfig, "baz.example.com", strings.Replace("baz.example.com", ".", "_", -1), "baz.example.com")
 	case SoftwarePlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer_dev.com", strings.Replace("astronomer_dev.com", ".", "_", -1), "astronomer_dev.com")
+		testConfig = fmt.Sprintf(testConfig, "apc.example.net", strings.Replace("apc.example.net", ".", "_", -1), "apc.example.net")
 	case LocalPlatform:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
 	case Initial:
 		testConfig = ""
 
-	case CloudPrPreview:
-		testConfig = fmt.Sprintf(testConfig, "pr1234.astronomer-dev.io", strings.Replace("pr1234.astronomer-dev.io", ".", "_", -1), "pr1234.astronomer-dev.io")
+	case CloudSubdomain:
+		testConfig = fmt.Sprintf(testConfig, "env1234.foo.example.com", strings.Replace("env1234.foo.example.com", ".", "_", -1), "env1234.foo.example.com")
 	case ErrorReturningContext:
 		// this is an error returning case
 		testConfig = fmt.Sprintf(testConfig, "error", "error", "error")
 		testConfig = strings.Replace(testConfig, "context: error", "context: ", 1)
 	default:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
+	}
+	// The test domains other than astronomer.io are Astro ones the way a real
+	// login to one makes them: with the API host it found saved.
+	if host, ok := testAPIHosts[platform]; ok {
+		testConfig = strings.Replace(testConfig, "    token: token\n", "    token: token\n    api_host: "+host+"\n", 1)
 	}
 	cfg := []byte(testConfig)
 	return cfg

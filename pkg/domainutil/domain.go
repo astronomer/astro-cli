@@ -2,7 +2,6 @@ package domainutil
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -11,7 +10,29 @@ const (
 	LocalDomain   = "localhost"
 )
 
-var PRPreviewDomainRegex = regexp.MustCompile(`^(pr\d{4,6}).astronomer-dev\.io$`)
+// APIHostCandidates are the hosts the Astro API of domain may be served on:
+// api.<domain>, and for a domain of more than two labels, <label>.api.<rest>,
+// the API of a domain that is one label below another.
+func APIHostCandidates(domain string) []string {
+	domain = strings.ToLower(domain)
+	hosts := []string{"api." + domain}
+	if first, rest, ok := strings.Cut(domain, "."); ok && strings.Contains(rest, ".") {
+		hosts = append(hosts, first+".api."+rest)
+	}
+	return hosts
+}
+
+// APIHostBase is the domain an API host sits under: what follows "api." in
+// it. api.<d> and <label>.api.<d> are both under <d>.
+func APIHostBase(host string) string {
+	if rest, ok := strings.CutPrefix(host, "api."); ok {
+		return rest
+	}
+	if _, rest, ok := strings.Cut(host, ".api."); ok {
+		return rest
+	}
+	return host
+}
 
 func FormatDomain(domain string) string {
 	if strings.Contains(domain, "cloud") {
@@ -25,31 +46,14 @@ func FormatDomain(domain string) string {
 	return domain
 }
 
-func isPrPreviewDomain(domain string) bool {
-	return PRPreviewDomainRegex.MatchString(domain)
-}
-
-func GetPRSubDomain(domain string) (prSubDomain, restOfDomain string) {
-	if isPrPreviewDomain(domain) {
-		prSubDomain, domain, _ = strings.Cut(domain, ".")
-	}
-	return prSubDomain, domain
-}
-
 func GetURLToEndpoint(protocol, domain, endpoint string) string {
-	var addr, prSubDomain string
-
-	switch domain {
-	case LocalDomain:
-		addr = fmt.Sprintf("%s://%s:8888/%s", "http", domain, endpoint)
-		return addr
-	default:
-		if isPrPreviewDomain(domain) {
-			prSubDomain, domain = GetPRSubDomain(domain)
-			addr = fmt.Sprintf("%s://%s.api.%s/%s", protocol, prSubDomain, domain, endpoint)
-			return addr
-		}
-		addr = fmt.Sprintf("%s://api.%s/%s", protocol, domain, endpoint)
+	if domain == LocalDomain {
+		return fmt.Sprintf("%s://%s:8888/%s", "http", domain, endpoint)
 	}
-	return addr
+	return fmt.Sprintf("%s://api.%s/%s", protocol, domain, endpoint)
+}
+
+// URLOnHost is the URL of endpoint on an API host.
+func URLOnHost(protocol, host, endpoint string) string {
+	return fmt.Sprintf("%s://%s/%s", protocol, host, endpoint)
 }

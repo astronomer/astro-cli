@@ -55,9 +55,19 @@ func (s *Suite) TestGetContextKeyInvalidContextConfig() {
 	s.EqualError(err, "context config invalid, no domain specified")
 }
 
+// savedAstro saves a context for each domain given with its Astro API host,
+// as a login to it would.
+func (s *Suite) savedAstro(domains ...string) {
+	for _, d := range domains {
+		c := config.Context{Domain: d, APIHost: "api." + d}
+		s.Require().NoError(c.SetContext())
+	}
+}
+
 func (s *Suite) TestIsCloudContext() {
 	s.Run("validates cloud context based on domains", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
+		s.savedAstro("foo.example.com", "bar.example.com", "baz.example.com", "env1234.foo.example.com", "env12345.foo.example.com", "env12346.foo.example.com")
 		tests := []struct {
 			name           string
 			contextDomain  string
@@ -66,21 +76,22 @@ func (s *Suite) TestIsCloudContext() {
 		}{
 			{"cloud-domain", "cloud.astronomer.io", config.CloudPlatform, true},
 			{"cloud-domain", "astronomer.io", config.CloudPlatform, true},
-			{"cloud-dev-domain", "astronomer-dev.io", config.CloudPlatform, true},
-			{"cloud-dev-domain", "cloud.astronomer-dev.io", config.CloudPlatform, true},
-			{"cloud-stage-domain", "astronomer-stage.io", config.CloudPlatform, true},
-			{"cloud-stage-domain", "cloud.astronomer-stage.io", config.CloudPlatform, true},
-			{"cloud-perf-domain", "astronomer-perf.io", config.CloudPlatform, true},
-			{"cloud-perf-domain", "cloud.astronomer-perf.io", config.CloudPlatform, true},
+			{"saved-astro-domain", "foo.example.com", config.CloudPlatform, true},
+			{"saved-astro-domain", "cloud.foo.example.com", config.CloudPlatform, true},
+			{"saved-astro-domain", "bar.example.com", config.CloudPlatform, true},
+			{"saved-astro-domain", "cloud.bar.example.com", config.CloudPlatform, true},
+			{"saved-astro-domain", "baz.example.com", config.CloudPlatform, true},
+			{"saved-astro-domain", "cloud.baz.example.com", config.CloudPlatform, true},
 			{"local-cloud", "localhost", config.CloudPlatform, true},
 			{"software-domain", "dev.astrodev.com", config.SoftwarePlatform, false},
-			{"software-domain", "software.astronomer-test.io", config.SoftwarePlatform, false},
+			{"software-domain", "software.test.example.org", config.SoftwarePlatform, false},
 			{"local-software", "localhost", config.SoftwarePlatform, false},
-			{"prpreview", "pr1234.astronomer-dev.io", config.PrPreview, true},
-			{"prpreview", "pr1234.cloud.astronomer-dev.io", config.PrPreview, true},
-			{"prpreview", "pr12345.cloud.astronomer-dev.io", config.PrPreview, true},
-			{"prpreview", "pr12346.cloud.astronomer-dev.io", config.PrPreview, true},
-			{"prpreview", "pr123.cloud.astronomer-dev.io", config.PrPreview, false},
+			{"subdomain", "env1234.foo.example.com", config.CloudPlatform, true},
+			{"subdomain", "env1234.cloud.foo.example.com", config.CloudPlatform, true},
+			{"subdomain", "env12345.cloud.foo.example.com", config.CloudPlatform, true},
+			{"subdomain", "env12346.cloud.foo.example.com", config.CloudPlatform, true},
+			{"subdomain", "env123.cloud.qux.example.com", config.CloudPlatform, false},
+			{"unsaved-domain", "qux.example.com", config.CloudPlatform, false},
 		}
 
 		for _, tt := range tests {
@@ -139,28 +150,29 @@ func (s *Suite) TestListContext() {
 func (s *Suite) TestIsCloudDomain() {
 	domainList := []string{
 		"astronomer.io",
-		"astronomer-dev.io",
-		"astronomer-stage.io",
-		"astronomer-perf.io",
+		"foo.example.com",
+		"bar.example.com",
+		"baz.example.com",
 		"cloud.astronomer.io",
-		"cloud.astronomer-dev.io",
-		"cloud.astronomer-stage.io",
-		"cloud.astronomer-perf.io",
+		"cloud.foo.example.com",
+		"cloud.bar.example.com",
+		"cloud.baz.example.com",
 		"https://cloud.astronomer.io",
-		"https://cloud.astronomer-dev.io",
-		"https://cloud.astronomer-dev.io/",
-		"https://cloud.astronomer-stage.io",
-		"https://cloud.astronomer-stage.io/",
-		"https://cloud.astronomer-perf.io",
-		"https://cloud.astronomer-perf.io/",
-		"pr1234.cloud.astronomer-dev.io",
-		"pr1234.astronomer-dev.io",
-		"pr12345.astronomer-dev.io",
-		"pr123456.astronomer-dev.io",
+		"https://cloud.foo.example.com",
+		"https://cloud.foo.example.com/",
+		"https://cloud.bar.example.com",
+		"https://cloud.bar.example.com/",
+		"https://cloud.baz.example.com",
+		"https://cloud.baz.example.com/",
+		"env1234.cloud.foo.example.com",
+		"env1234.foo.example.com",
+		"env12345.foo.example.com",
+		"env123456.foo.example.com",
 		"localhost",
 	}
 	s.Run("returns true for valid domains", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
+		s.savedAstro("foo.example.com", "bar.example.com", "baz.example.com", "env1234.foo.example.com", "env12345.foo.example.com", "env123456.foo.example.com")
 		for _, domain := range domainList {
 			actual := IsCloudDomain(domain)
 			s.True(actual, domain)
@@ -168,9 +180,10 @@ func (s *Suite) TestIsCloudDomain() {
 	})
 	s.Run("returns false for invalid domains", func() {
 		NotCloudList := []string{
-			"cloud.prastronomer-dev.io",
-			"pr1234567.astronomer-dev.io",
-			"drum.cloud.astronomer-dev.io",
+			"cloud.prfoo.example.com",
+			"env1.cloud.qux.example.com",
+			"a.b.foo.example.com",
+			"foo.example.com",
 			"localbeast",
 		}
 		testUtil.InitTestConfig(testUtil.Initial)

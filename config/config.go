@@ -20,7 +20,6 @@ import (
 const (
 	CloudPlatform    = "cloud"
 	SoftwarePlatform = "software"
-	PrPreview        = "prprievew"
 
 	// configVersionKey records which schema migrations a config file has been through.
 	// Its absence means the file was written before the CLI stopped serializing its

@@ -396,7 +396,7 @@ func TestCheckAPIKeys(t *testing.T) {
 		})
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err = context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -507,7 +507,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -521,7 +521,7 @@ func TestCheckAPIToken(t *testing.T) {
 	// timestamp as seconds from now, an expiry decades out, so a context kept
 	// a dead API token as a live login long after ASTRO_API_TOKEN was unset.
 	t.Run("stores the token's expiry, and only a token it accepts", func(t *testing.T) {
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		origParse := parseAPIToken
 		t.Cleanup(func() { parseAPIToken = origParse })
 		authLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink bool) error {
@@ -593,7 +593,7 @@ func TestCheckAPIToken(t *testing.T) {
 		rateLimited := astrov1.ListOrganizationsResponse{HTTPResponse: &http.Response{StatusCode: http.StatusTooManyRequests}}
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&rateLimited, nil).Once()
 		t.Setenv("ASTRO_API_TOKEN", "token")
-		require.NoError(t, context.Switch("astronomer-dev.io"))
+		require.NoError(t, context.Switch("foo.example.com"))
 
 		_, err := checkAPIToken(mockV1Client)
 		assert.ErrorIs(t, err, ErrAPITokenOrganization)
@@ -614,7 +614,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -670,7 +670,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -710,7 +710,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
@@ -749,7 +749,7 @@ func TestCheckAPIToken(t *testing.T) {
 		t.Setenv("ASTRO_API_TOKEN", "token")
 
 		// Switch context
-		domain := "astronomer-dev.io"
+		domain := "foo.example.com"
 		err := context.Switch(domain)
 		assert.NoError(t, err)
 
