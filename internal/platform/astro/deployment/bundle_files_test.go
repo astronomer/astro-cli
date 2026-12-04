@@ -1037,7 +1037,7 @@ func (s *Suite) TestUploadBundleDirectory() {
 			_, _ = io.ReadAll(args.Get(6).(io.Reader))
 		}).Return(nil, io.ErrUnexpectedEOF).Once()
 
-		_, err := uploadBundleDirectory(context.Background(), s.T().TempDir(), &bundleSyncPlan{added: []string{"missing.py"}}, &astrov1alpha1.WriteBundleDirectoryParams{}, bundleRef{bundleID: "bundle-1"}, mockStreamClient)
+		_, err := uploadBundleDirectory(context.Background(), openTestRoot(s, s.T().TempDir()), &bundleSyncPlan{added: []string{"missing.py"}}, &astrov1alpha1.WriteBundleDirectoryParams{}, bundleRef{bundleID: "bundle-1"}, mockStreamClient)
 		s.ErrorContains(err, "failed to read missing.py")
 		var writeErr *bundleWriteError
 		s.NotErrorAs(err, &writeErr)
@@ -1057,7 +1057,7 @@ func (s *Suite) TestUploadBundleDirectory() {
 		mockStreamClient.On("WriteBundleDirectoryWithBody", mock.Anything, mock.Anything, mock.Anything, "bundle-1", mock.Anything, bundleFileContentType, mock.Anything).Run(readBody).Return(rateLimited, nil).Once()
 		mockStreamClient.On("WriteBundleDirectoryWithBody", mock.Anything, mock.Anything, mock.Anything, "bundle-1", mock.Anything, bundleFileContentType, mock.Anything).Run(readBody).Return(directoryWritten("v2"), nil).Once()
 
-		version, err := uploadBundleDirectory(context.Background(), fromDir, &bundleSyncPlan{added: []string{"a.py"}}, &astrov1alpha1.WriteBundleDirectoryParams{}, bundleRef{bundleID: "bundle-1"}, mockStreamClient)
+		version, err := uploadBundleDirectory(context.Background(), openTestRoot(s, fromDir), &bundleSyncPlan{added: []string{"a.py"}}, &astrov1alpha1.WriteBundleDirectoryParams{}, bundleRef{bundleID: "bundle-1"}, mockStreamClient)
 		s.NoError(err)
 		s.Equal("v2", version)
 		s.Equal([]map[string]string{{"a.py": "a"}, {"a.py": "a"}}, sent)
@@ -1074,7 +1074,7 @@ func (s *Suite) TestUploadBundleDirectory() {
 		}
 
 		var archive bytes.Buffer
-		s.Require().NoError(packBundleDirectory(context.Background(), &archive, fromDir, plan))
+		s.Require().NoError(packBundleDirectory(context.Background(), &archive, openTestRoot(s, fromDir), plan))
 		gzipReader, err := gzip.NewReader(&archive)
 		s.Require().NoError(err)
 		tarReader := tar.NewReader(gzipReader)
@@ -1101,7 +1101,7 @@ func (s *Suite) TestUnpackBundleDirectory() {
 		ignoresCase := err == nil
 		archive := bundleDirectoryArchive(s, map[string]string{"README.md": "upper", "readme.md": "lower"})
 
-		files, err := unpackBundleDirectory(context.Background(), bytes.NewReader(archive), toDir, nil)
+		files, err := unpackBundleDirectory(context.Background(), bytes.NewReader(archive), toDir)
 		if ignoresCase {
 			s.ErrorContains(err, "in the bundle are one file in "+toDir+", whose file system ignores case")
 			s.Equal(1, files)
@@ -1116,7 +1116,7 @@ func (s *Suite) TestUnpackBundleDirectory() {
 		// The gzip trailer is the checksum, then the length, each 4 bytes.
 		archive[len(archive)-8] ^= 0xff
 
-		_, err := unpackBundleDirectory(context.Background(), bytes.NewReader(archive), s.T().TempDir(), nil)
+		_, err := unpackBundleDirectory(context.Background(), bytes.NewReader(archive), s.T().TempDir())
 		s.ErrorIs(err, gzip.ErrChecksum)
 	})
 }

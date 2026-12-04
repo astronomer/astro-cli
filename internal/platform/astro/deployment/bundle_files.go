@@ -842,7 +842,7 @@ func readBundleDirectory(ctx httpContext.Context, src BundlePath, dst, version, 
 		return err
 	}
 	defer archive.Close()
-	files, err := unpackBundleDirectory(ctx, archive, dst, nil)
+	files, err := unpackBundleDirectory(ctx, archive, dst)
 	if err != nil {
 		return err
 	}
@@ -878,7 +878,12 @@ func writeBundleDirectory(ctx httpContext.Context, src string, dst BundlePath, o
 	if err != nil {
 		return err
 	}
-	version, err := uploadBundleDirectory(ctx, src, &bundleSyncPlan{added: files}, bundleDirectoryParams(dst.Path, opts.IfExists, opts.ExpectedVersion), b, astroV1Alpha1StreamClient)
+	root, err := openLocalRoot(src)
+	if err != nil {
+		return err
+	}
+	defer root.Close() //nolint:errcheck // a directory handle; nothing is flushed by closing it
+	version, err := uploadBundleDirectory(ctx, root, &bundleSyncPlan{added: files}, bundleDirectoryParams(dst.Path, opts.IfExists, opts.ExpectedVersion), b, astroV1Alpha1StreamClient)
 	if err != nil {
 		return err
 	}
@@ -989,11 +994,11 @@ func (b *pipedBody) Close() error {
 	return b.wait()
 }
 
-// uploadBundleDirectory applies plan from the files under localDir to a bundle
+// uploadBundleDirectory applies plan from the files under root to a bundle
 // directory as a gzipped tar, and returns the version the write created.
-func uploadBundleDirectory(ctx httpContext.Context, localDir string, plan *bundleSyncPlan, params *astrov1alpha1.WriteBundleDirectoryParams, b bundleRef, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) (string, error) {
+func uploadBundleDirectory(ctx httpContext.Context, root *os.Root, plan *bundleSyncPlan, params *astrov1alpha1.WriteBundleDirectoryParams, b bundleRef, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) (string, error) {
 	pack := func(w io.Writer) error {
-		return packBundleDirectory(ctx, w, localDir, plan)
+		return packBundleDirectory(ctx, w, root, plan)
 	}
 	return putBundleDirectory(ctx, pack, params, b, astroV1Alpha1StreamClient)
 }
@@ -1090,11 +1095,11 @@ func findBundleID(bundles []astrov1alpha1.DeploymentBundle, target BundlePath, d
 }
 
 // packBundleDirectory writes to archive a gzipped tar that applies plan, by
-// slash-separated paths relative to localDir: it deletes, then copies, then
+// slash-separated paths relative to root: it deletes, then copies, then
 // moves, then writes the files added and updated. The deletes come first, so a
 // file can take the place of a directory, and the copies read a file before a
 // move takes it away.
-func packBundleDirectory(ctx httpContext.Context, archive io.Writer, localDir string, plan *bundleSyncPlan) error {
+func packBundleDirectory(ctx httpContext.Context, archive io.Writer, root *os.Root, plan *bundleSyncPlan) error {
 	gzipWriter := gzip.NewWriter(archive)
 	tarWriter := tar.NewWriter(gzipWriter)
 	for _, relPath := range plan.deleted {
@@ -1124,14 +1129,11 @@ func packBundleDirectory(ctx httpContext.Context, archive io.Writer, localDir st
 		return err
 	}
 	for _, relPath := range slices.Concat(plan.added, plan.updated) {
-		file, err := os.Open(filepath.Join(localDir, filepath.FromSlash(relPath)))
+		file, info, err := openLocalFile(root, relPath)
 		if err != nil {
 			return errors.Wrapf(err, "failed to read %s", relPath)
 		}
-		info, err := file.Stat()
-		if err == nil {
-			err = tarWriter.WriteHeader(&tar.Header{Name: relPath, Mode: 0o644, Size: info.Size(), Typeflag: tar.TypeReg})
-		}
+		err = tarWriter.WriteHeader(&tar.Header{Name: relPath, Mode: 0o644, Size: info.Size(), Typeflag: tar.TypeReg})
 		if err == nil {
 			_, err = io.Copy(tarWriter, ctxReader{ctx: ctx, r: file})
 		}
@@ -1151,20 +1153,30 @@ func packBundleDirectory(ctx httpContext.Context, archive io.Writer, localDir st
 }
 
 // unpackBundleDirectory writes the regular files in a gzipped tar under
-// localDir, or only those keep accepts when it is set, refusing any path that
-// would land outside localDir or on a file it already wrote, and returns how
-// many files it wrote.
-func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir string, keep func(relPath string) bool) (int, error) {
-	err := os.MkdirAll(localDir, os.ModePerm)
-	if err != nil {
-		return 0, err
-	}
-	root, err := os.OpenRoot(localDir)
+// localDir, which it creates if it does not exist, and returns how many files
+// it wrote. It refuses any path that would land outside localDir or on a file
+// it already wrote; unpackBundleFiles does the writing, into a directory
+// that is already open.
+func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir string) (int, error) {
+	root, err := createLocalRoot(localDir)
 	if err != nil {
 		return 0, err
 	}
 	defer root.Close() //nolint:errcheck // a directory handle; nothing is flushed by closing it
+	return unpackBundleFiles(ctx, archive, root, nil)
+}
 
+// createLocalRoot opens dir, which a download writes into, as the root it writes through, creating it first if it does not exist.
+func createLocalRoot(dir string) (*os.Root, error) {
+	err := os.MkdirAll(dir, os.ModePerm)
+	if err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(dir)
+}
+
+// unpackBundleFiles is unpackBundleDirectory into the directory root is open on.
+func unpackBundleFiles(ctx httpContext.Context, archive io.Reader, root *os.Root, keep func(relPath string) bool) (int, error) {
 	gzipReader, err := gzip.NewReader(archive)
 	if err != nil {
 		return 0, errors.Wrap(err, "failed to read the bundle directory")
@@ -1172,7 +1184,8 @@ func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir 
 	defer gzipReader.Close() //nolint:errcheck // a reader; the tar's own errors are what matter
 
 	tarReader := tar.NewReader(gzipReader)
-	// Each file written, by its path in lower case, to catch two that a case-insensitive file system would make one.
+	// Each file written, by its path as the file system compares names, to catch two that a case-insensitive file system would make one.
+	fold := localFold()
 	written := map[string]string{}
 	files := 0
 	for {
@@ -1198,10 +1211,11 @@ func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir 
 			continue
 		}
 		name := filepath.FromSlash(header.Name)
-		lower := strings.ToLower(header.Name)
-		earlier, found := written[lower]
+		// Lower-cased first, so names that differ only in case are compared wherever the file system might ignore it; sameLocalFile has the last word.
+		folded := fold(strings.ToLower(name))
+		earlier, found := written[folded]
 		if found && sameLocalFile(root, filepath.FromSlash(earlier), name) {
-			return files, fmt.Errorf("%s and %s in the bundle are one file in %s, whose file system ignores case", earlier, header.Name, localDir)
+			return files, fmt.Errorf("%s and %s in the bundle are one file in %s, whose file system ignores case", earlier, header.Name, root.Name())
 		}
 		err = root.MkdirAll(filepath.Dir(name), os.ModePerm)
 		if err != nil {
@@ -1211,7 +1225,7 @@ func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir 
 		if err != nil {
 			return files, err
 		}
-		written[lower] = header.Name
+		written[folded] = filepath.ToSlash(name)
 		files++
 	}
 }

@@ -12,6 +12,14 @@ func writeLocalFiles(s *Suite, dir string, files map[string]string) {
 	}
 }
 
+// openTestRoot opens dir as the root a sync reads and deletes through, closed when the test ends.
+func openTestRoot(s *Suite, dir string) *os.Root {
+	root, err := os.OpenRoot(dir)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { root.Close() })
+	return root
+}
+
 func (s *Suite) TestLocalFileFilterGitignores() {
 	s.Run("applies .gitignore files in kept directories and the repository's info/exclude", func() {
 		repo := s.T().TempDir()

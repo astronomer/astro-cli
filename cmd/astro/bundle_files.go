@@ -213,7 +213,7 @@ A sync into a bundle creates one new bundle version, and fails if the bundle cha
 
 --watch keeps a sync into a bundle running until you press Ctrl+C. Each time the files under SRC stop changing for 2 seconds, or 10 seconds after a change while they keep changing, it syncs them again, creating one new bundle version. Files it cannot read or that break the bundle limits are reported, and nothing is synced until they change. A write that fails is tried again 10 seconds later. It stops if anything else changes the bundle or the API refuses a write, and it watches at most 1024 directories. Under --output json, each sync it makes is one line of the stream.
 
-A sync skips version control, OS, Python, Node and editor files and .env files, and whatever .gitignore files ignore, and never deletes them. --include, --exclude, --no-default-excludes and --no-gitignore change that. A symbolic link under the local directory that is not skipped fails the sync.`,
+A sync skips version control, OS, Python, Node and editor files and .env files, and whatever .gitignore files ignore, and never deletes or overwrites them, whatever case the bundle spells their paths in on a file system that ignores case. --include, --exclude, --no-default-excludes and --no-gitignore change that. A symbolic link under the local directory that is not skipped fails the sync.`,
 		Example: `  # Upload what changed, deleting the files you removed locally
   astro bundle files sync ./dags my-files:dags --deployment <id>
 

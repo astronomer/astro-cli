@@ -159,7 +159,7 @@ func (s *Suite) TestBundleFilesStopWithTheContext() {
 	s.Run("a download stops reading the archive", func() {
 		archive := bytes.NewReader(bundleDirectoryArchive(s, map[string]string{"a.py": "a", "b.py": "b"}))
 
-		_, err := unpackBundleDirectory(canceled, archive, s.T().TempDir(), nil)
+		_, err := unpackBundleDirectory(canceled, archive, s.T().TempDir())
 		s.ErrorIs(err, context.Canceled)
 	})
 
@@ -167,7 +167,7 @@ func (s *Suite) TestBundleFilesStopWithTheContext() {
 		fromDir := s.T().TempDir()
 		writeLocalFiles(s, fromDir, map[string]string{"a.py": "a"})
 
-		err := packBundleDirectory(canceled, &bytes.Buffer{}, fromDir, &bundleSyncPlan{added: []string{"a.py"}})
+		err := packBundleDirectory(canceled, &bytes.Buffer{}, openTestRoot(s, fromDir), &bundleSyncPlan{added: []string{"a.py"}})
 		s.ErrorIs(err, context.Canceled)
 	})
 

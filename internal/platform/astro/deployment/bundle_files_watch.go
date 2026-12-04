@@ -36,7 +36,7 @@ var (
 const maxWatchedDirs = 1024
 
 // resync writes what changed under src since the last write, if anything.
-func (t *bundleSyncTarget) resync(ctx httpContext.Context, src string, filter *localFileFilter, deleteExtras bool, out BundleOutput, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
+func (t *bundleSyncTarget) resync(ctx httpContext.Context, src string, root *os.Root, filter *localFileFilter, deleteExtras bool, out BundleOutput, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
 	files, _, err := localFiles(src, filter)
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func (t *bundleSyncTarget) resync(ctx httpContext.Context, src string, filter *l
 	if err != nil {
 		return err
 	}
-	local, err := localDigests(src, files)
+	local, err := localDigests(root, files)
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func (t *bundleSyncTarget) resync(ctx httpContext.Context, src string, filter *l
 	if plan.empty() {
 		return nil
 	}
-	version, err := t.write(ctx, src, local, plan, astroV1Alpha1StreamClient)
+	version, err := t.write(ctx, root, local, plan, astroV1Alpha1StreamClient)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func (t *bundleSyncTarget) resync(ctx httpContext.Context, src string, filter *l
 // good. A write in flight when ctx ends is let finish, so the bundle is never
 // left with one whose outcome the run does not know; a second interrupt ends
 // the process.
-func (t *bundleSyncTarget) watch(ctx httpContext.Context, src string, filterOpts BundleFilterOptions, filter *localFileFilter, deleteExtras bool, out BundleOutput, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
+func (t *bundleSyncTarget) watch(ctx httpContext.Context, src string, root *os.Root, filterOpts BundleFilterOptions, filter *localFileFilter, deleteExtras bool, out BundleOutput, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return errors.Wrapf(err, "failed to watch %s", src)
@@ -114,7 +114,7 @@ func (t *bundleSyncTarget) watch(ctx httpContext.Context, src string, filterOpts
 				refilter = err != nil
 			}
 			if err == nil {
-				err = t.resync(httpContext.WithoutCancel(ctx), src, filter, deleteExtras, out, astroV1Alpha1StreamClient)
+				err = t.resync(httpContext.WithoutCancel(ctx), src, root, filter, deleteExtras, out, astroV1Alpha1StreamClient)
 			}
 			if err != nil {
 				err = syncFailed(err, src, next, out)
