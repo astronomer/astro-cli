@@ -221,6 +221,27 @@ func TestPlanFindsGitMetadataAsTheFilesystemNamesIt(t *testing.T) {
 	}
 }
 
+func TestFoldForDarwinIgnoresUnicodeNormalForm(t *testing.T) {
+	const nfc, nfd = "café", "café"
+	if nfc == nfd {
+		t.Fatal("the two spellings must differ")
+	}
+	for _, goos := range []string{"darwin"} {
+		fold := foldFor(goos)
+		if fold(nfc) != fold(nfd) {
+			t.Errorf("%s fold of %q and %q differ", goos, nfc, nfd)
+		}
+		if fold("CAFÉ") != fold(nfd) {
+			t.Errorf("%s fold does not ignore case with the normal form", goos)
+		}
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		if fold := foldFor(goos); fold(nfc) == fold(nfd) {
+			t.Errorf("%s fold treats NFC and NFD as one name", goos)
+		}
+	}
+}
+
 // What the first pass refuses from the archive alone, before any write.
 func TestExtractRefusesAnArchiveThatClashesWithItself(t *testing.T) {
 	for _, tc := range []struct {

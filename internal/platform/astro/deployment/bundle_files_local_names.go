@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	astrov1alpha1 "github.com/astronomer/astro-cli/internal/platform/astro/clients/astrov1alpha1"
 )
 
@@ -16,18 +18,16 @@ import (
 const goosWindows = "windows"
 
 // foldForGOOS is how goos's usual filesystem compares names: as they are on
-// Linux; without case on macOS (APFS's default) and Windows, where trailing
-// dots and spaces of a name are dropped too. Two names that fold the same are
-// one path there. It mirrors foldFor in internal/platform/astro/ide, which an
-// import's extraction compares names by.
-//
-// It folds case only, not Unicode normalization: macOS file systems also treat
-// a name in NFC and the same name in NFD as one, which this does not, so a
-// bundle path spelled in the other form is not matched with its local file.
+// Linux; without case or Unicode normal form on macOS (APFS and HFS+ treat a
+// name in NFC and the same name in NFD as one file); without case on Windows,
+// where trailing dots and spaces of a name are dropped too (NTFS keeps the
+// normal form a name is written in). Two names that fold the same are one path
+// there. It mirrors foldFor in internal/platform/astro/ide, which an import's
+// extraction compares names by.
 func foldForGOOS(goos string) func(string) string {
 	switch goos {
 	case "darwin":
-		return strings.ToLower
+		return func(name string) string { return strings.ToLower(norm.NFD.String(name)) }
 	case goosWindows:
 		return func(rel string) string {
 			parts := strings.Split(strings.ToLower(rel), string(filepath.Separator))

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/astronomer/astro-cli/pkg/fsatomic"
 )
 
@@ -234,13 +236,15 @@ func newPlan(root *os.Root, fold func(string) string) *plan {
 }
 
 // foldFor is how goos's usual filesystem compares names: as they are on
-// Linux; without case on macOS (APFS's default) and Windows, where trailing
-// dots and spaces of a name are dropped too. Two names that fold the same are
-// one path there, so the archive may not hold both.
+// Linux; without case or Unicode normal form on macOS (APFS and HFS+ treat a
+// name in NFC and the same name in NFD as one file); without case on Windows,
+// where trailing dots and spaces of a name are dropped too (NTFS keeps the
+// normal form a name is written in). Two names that fold the same are one path
+// there, so the archive may not hold both.
 func foldFor(goos string) func(string) string {
 	switch goos {
 	case "darwin":
-		return strings.ToLower
+		return func(name string) string { return strings.ToLower(norm.NFD.String(name)) }
 	case "windows":
 		return func(rel string) string {
 			parts := strings.Split(strings.ToLower(rel), string(filepath.Separator))
