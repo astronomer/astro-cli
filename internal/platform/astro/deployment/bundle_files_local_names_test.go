@@ -132,6 +132,27 @@ func (s *Suite) TestDropExcludedTransfers() {
 	})
 }
 
+func (s *Suite) TestDropExcludedTransfersIgnoresUnicodeNormalFormOnDarwin() {
+	const nfc, nfd = "café", "café"
+	s.NotEqual(nfc, nfd)
+
+	dir := s.T().TempDir()
+	writeLocalFiles(s, dir, map[string]string{nfc + "/x": "local", "keep.py": "k"})
+	filter, err := newLocalFileFilter(dir, BundleFilterOptions{Excludes: []string{nfc + "/"}})
+	s.Require().NoError(err)
+	root := openTestRoot(s, dir)
+
+	darwin := newLocalNames(root, foldForGOOS("darwin"))
+	s.Equal([]string{nfc + "/x"}, darwin.resolveAll(nfd+"/x"), "the bundle's NFD spelling is the local NFC entry")
+	plan := &bundleSyncPlan{added: []string{nfd + "/x", "keep.py"}, updated: []string{nfd + "/y"}}
+	s.Equal(2, dropExcludedTransfers(plan, darwin, dir, filter))
+	s.Equal([]string{"keep.py"}, plan.added)
+	s.Empty(plan.updated)
+
+	linux := newLocalNames(root, foldForGOOS("linux"))
+	s.Equal([]string{nfd + "/x"}, linux.resolveAll(nfd+"/x"), "a case- and form-sensitive volume holds two different names")
+}
+
 func (s *Suite) TestSyncFromBundleRefusesUnusableListedPaths() {
 	testUtil.InitTestConfig(testUtil.LocalPlatform)
 
