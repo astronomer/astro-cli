@@ -423,6 +423,21 @@ func TestJSONResponseStringsReachATerminalAsText(t *testing.T) {
 	})
 }
 
+// A jq result that is an object or an array is encoded into a buffer, not the
+// terminal, so it is shown as text before it goes there.
+func TestJQObjectResultReachesATerminalAsText(t *testing.T) {
+	body := []byte(`{"items":[{"run_id":"run_\u202egnp.exe"}]}`)
+	var buf bytes.Buffer
+	// Only the output is the terminal, as in a real run: the buffer the
+	// result is encoded into first is not.
+	orig := isTerminal
+	t.Cleanup(func() { isTerminal = orig })
+	isTerminal = func(w io.Writer) bool { return w == &buf }
+	require.NoError(t, evaluateJQ(body, &buf, ".items[0]", false))
+	assert.NotContains(t, buf.String(), "\u202e")
+	assert.Contains(t, buf.String(), `"run_gnp.exe"`)
+}
+
 // A template's own color calls still color on a terminal: only the response's
 // strings are cleaned, not what the template adds.
 func TestTemplateColorsSurviveOnATerminal(t *testing.T) {
