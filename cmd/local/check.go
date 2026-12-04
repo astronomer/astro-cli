@@ -409,36 +409,55 @@ func renderCheck(r cliout.Renderer, res checks.Result, strict, provisioned bool,
 		}
 		return r.EmitEvent(summary, nil)
 	}
-	budget := maxTracebacks
-	if err := renderFindingsTable(r.Out, res.Findings, &budget); err != nil {
+	return textTo(r.Out, func(w io.Writer) error {
+		budget := maxTracebacks
+		if err := renderFindingsTable(w, res.Findings, &budget); err != nil {
+			return err
+		}
+		// The blank line before the verdict is the caller's, not the findings
+		// block's. Emitting it from whichever part happened to print last made the
+		// spacing depend on the KIND of finding — an import error with frames got a
+		// gap, a duplicate dag id butted straight up against the verdict.
+		if len(res.Findings) > 0 {
+			if _, err := fmt.Fprintln(w); err != nil {
+				return err
+			}
+		}
+		if err := renderHints(w, res.Findings); err != nil {
+			return err
+		}
+		// What a start passes from this machine without declaring it, then the
+		// linked workspace this offline check cannot read: each just above the
+		// verdict, followed by a blank line.
+		if warn := plan.UndeclaredWarning(undeclared); warn != "" {
+			if _, err := fmt.Fprintf(w, "%s %s\n\n", cliout.WarningLabel(w), warn); err != nil {
+				return err
+			}
+		}
+		if n := plan.WorkspaceNote(workspace); n != "" {
+			if _, err := fmt.Fprintf(w, "%s %s\n\n", cliout.NoteLabel(w), n); err != nil {
+				return err
+			}
+		}
+		_, err := fmt.Fprintln(w, checkSummaryLine(summary))
 		return err
+	})
+}
+
+// textTo runs a text rendering to out. To a terminal it goes through
+// input.TerminalWriter, as Renderer.Emit's text does: the CLI's own styling is
+// kept and anything else a terminal would act on is dropped, since a finding
+// carries text from elsewhere (a Python exception's message). To a file or a
+// pipe the bytes are left exactly as rendered.
+func textTo(out io.Writer, render func(w io.Writer) error) error {
+	if !cliout.IsTerminal(out) {
+		return render(out)
 	}
-	// The blank line before the verdict is the caller's, not the findings
-	// block's. Emitting it from whichever part happened to print last made the
-	// spacing depend on the KIND of finding — an import error with frames got a
-	// gap, a duplicate dag id butted straight up against the verdict.
-	if len(res.Findings) > 0 {
-		if _, err := fmt.Fprintln(r.Out); err != nil {
-			return err
-		}
+	tw := &input.TerminalWriter{W: out}
+	err := render(tw)
+	if ferr := tw.Flush(); err == nil {
+		err = ferr
 	}
-	if err := renderHints(r.Out, res.Findings); err != nil {
-		return err
-	}
-	// What a start passes from this machine without declaring it, then the
-	// linked workspace this offline check cannot read: each just above the
-	// verdict, followed by a blank line.
-	if w := plan.UndeclaredWarning(undeclared); w != "" {
-		if _, err := fmt.Fprintf(r.Out, "%s %s\n\n", cliout.WarningLabel(r.Out), w); err != nil {
-			return err
-		}
-	}
-	if n := plan.WorkspaceNote(workspace); n != "" {
-		if _, err := fmt.Fprintf(r.Out, "%s %s\n\n", cliout.NoteLabel(r.Out), n); err != nil {
-			return err
-		}
-	}
-	_, err := fmt.Fprintln(r.Out, checkSummaryLine(summary))
 	return err
 }
 
@@ -919,18 +938,20 @@ func renderTargetChecks(r cliout.Renderer, reports []checks.TargetReport, strict
 	}
 	// One budget across every target, so the same traceback is not dumped once
 	// per report.
-	budget := maxTracebacks
-	for i := range reports {
-		if i > 0 {
-			if _, err := fmt.Fprintln(r.Out); err != nil {
+	return textTo(r.Out, func(w io.Writer) error {
+		budget := maxTracebacks
+		for i := range reports {
+			if i > 0 {
+				if _, err := fmt.Fprintln(w); err != nil {
+					return err
+				}
+			}
+			if err := renderTargetReport(w, &reports[i], strict, &budget); err != nil {
 				return err
 			}
 		}
-		if err := renderTargetReport(r.Out, &reports[i], strict, &budget); err != nil {
-			return err
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func renderTargetReport(w io.Writer, rep *checks.TargetReport, strict bool, budget *int) error {
