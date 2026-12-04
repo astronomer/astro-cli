@@ -53,8 +53,9 @@ func TestNewHTTPClientRefusesADowngradeRedirect(t *testing.T) {
 }
 
 // RefuseCrossHostRedirect follows a redirect on the same host, and an
-// upgrade from http to https on it, and refuses one to another host: a POST's
-// body, which a 307 resends, never reaches it.
+// upgrade from http to https on it, and refuses a 307 or a 308 to another
+// host: a POST's body, which those resend, never reaches it. A redirect that
+// becomes a GET with no body (302, 303) is followed as before.
 func TestRefuseCrossHostRedirect(t *testing.T) {
 	var otherReached atomic.Bool
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -94,18 +95,26 @@ func TestRefuseCrossHostRedirect(t *testing.T) {
 
 	for _, tc := range []struct {
 		from, to string
+		code     int
 		ok       bool
 	}{
-		{"http://houston.example.com/v1", "https://houston.example.com/v1", true},
-		{"https://houston.example.com/v1", "https://HOUSTON.example.com/v2", true},
-		{"http://houston.example.com:8871/v1", "https://houston.example.com/v1", false},
-		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", false},
-		{"https://houston.example.com/v1", "http://houston.example.com/v1", false},
+		{"http://houston.example.com/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"https://houston.example.com/v1", "https://HOUSTON.example.com/v2", http.StatusTemporaryRedirect, true},
+		{"https://houston.example.com:443/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"http://houston.example.com:80/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"http://houston.example.com:8871/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, false},
+		{"https://houston.example.com/v1", "https://houston.example.com:8443/v1", http.StatusTemporaryRedirect, false},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusTemporaryRedirect, false},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusFound, true},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusSeeOther, true},
+		{"https://houston.example.com/v1", "http://houston.example.com/v1", http.StatusFound, false},
 	} {
-		from, _ := url.Parse(tc.from)
-		to, _ := url.Parse(tc.to)
-		err := RefuseCrossHostRedirect(&http.Request{URL: to}, []*http.Request{{URL: from}})
-		assert.Equal(t, tc.ok, err == nil, "%s -> %s: %v", tc.from, tc.to, err)
+		from, err := url.Parse(tc.from)
+		require.NoError(t, err)
+		to, err := url.Parse(tc.to)
+		require.NoError(t, err)
+		err = RefuseCrossHostRedirect(&http.Request{URL: to, Response: &http.Response{StatusCode: tc.code}}, []*http.Request{{URL: from}})
+		assert.Equal(t, tc.ok, err == nil, "%d %s -> %s: %v", tc.code, tc.from, tc.to, err)
 	}
 }
 
