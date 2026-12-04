@@ -52,6 +52,72 @@ func TestNewHTTPClientRefusesADowngradeRedirect(t *testing.T) {
 	assert.Equal(t, "Bearer tok", gotAuth.Load())
 }
 
+// RefuseCrossHostRedirect follows a redirect on the same host, and an
+// upgrade from http to https on it, and refuses a 307 or a 308 to another
+// host: a POST's body, which those resend, never reaches it. A redirect that
+// becomes a GET with no body (302, 303) is followed as before.
+func TestRefuseCrossHostRedirect(t *testing.T) {
+	var otherReached atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		otherReached.Store(true)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
+	var gotBody atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/elsewhere":
+			http.Redirect(w, r, other.URL+"/v1", http.StatusTemporaryRedirect)
+		case "/moved":
+			http.Redirect(w, r, "/v1", http.StatusTemporaryRedirect)
+		default:
+			b, _ := io.ReadAll(r.Body)
+			gotBody.Store(string(b))
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewHTTPClient()
+	c.HTTPClient.CheckRedirect = RefuseCrossHostRedirect
+	post := func(path string) (*http.Response, error) {
+		return c.Do(&DoOptions{Method: http.MethodPost, Path: srv.URL + path, Data: []byte(`{"password":"pw"}`), Headers: map[string]string{}})
+	}
+
+	_, err := post("/elsewhere")
+	require.ErrorIs(t, err, ErrCrossHostRedirect)
+	assert.False(t, otherReached.Load(), "the other host was sent the request")
+
+	resp, err := post("/moved")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, `{"password":"pw"}`, gotBody.Load(), "a same-host 307 resends the body")
+
+	for _, tc := range []struct {
+		from, to string
+		code     int
+		ok       bool
+	}{
+		{"http://houston.example.com/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"https://houston.example.com/v1", "https://HOUSTON.example.com/v2", http.StatusTemporaryRedirect, true},
+		{"https://houston.example.com:443/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"http://houston.example.com:80/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, true},
+		{"http://houston.example.com:8871/v1", "https://houston.example.com/v1", http.StatusPermanentRedirect, false},
+		{"https://houston.example.com/v1", "https://houston.example.com:8443/v1", http.StatusTemporaryRedirect, false},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusTemporaryRedirect, false},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusFound, true},
+		{"https://houston.example.com/v1", "https://elsewhere.example.com/v1", http.StatusSeeOther, true},
+		{"https://houston.example.com/v1", "http://houston.example.com/v1", http.StatusFound, false},
+	} {
+		from, err := url.Parse(tc.from)
+		require.NoError(t, err)
+		to, err := url.Parse(tc.to)
+		require.NoError(t, err)
+		err = RefuseCrossHostRedirect(&http.Request{URL: to, Response: &http.Response{StatusCode: tc.code}}, []*http.Request{{URL: from}})
+		assert.Equal(t, tc.ok, err == nil, "%d %s -> %s: %v", tc.code, tc.from, tc.to, err)
+	}
+}
+
 // A client that starts on plain http follows plain http redirects as before:
 // a local or dev endpoint is not refused.
 func TestNewHTTPClientFollowsPlainRedirects(t *testing.T) {

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/pkg/errors"
 	"golang.org/x/net/context/ctxhttp"
@@ -66,6 +68,56 @@ func RefuseDowngradeRedirect(req *http.Request, via []*http.Request) error {
 		return ErrDowngradeRedirect
 	}
 	return nil
+}
+
+// ErrCrossHostRedirect is a redirect to another host, which
+// RefuseCrossHostRedirect does not follow.
+var ErrCrossHostRedirect = errors.New("redirected to another host; not following it")
+
+// RefuseCrossHostRedirect is RefuseDowngradeRedirect for a client whose
+// requests carry a credential in their body, which net/http resends on a 307
+// or a 308 to wherever it points: Go drops Authorization on a redirect to
+// another host, but not a body. It refuses a 307 or a 308 to another host;
+// any other redirect, which net/http follows as a GET with no body, and one
+// to the same host (an upgrade from http to https on it included), it
+// follows as RefuseDowngradeRedirect does.
+func RefuseCrossHostRedirect(req *http.Request, via []*http.Request) error {
+	if err := RefuseDowngradeRedirect(req, via); err != nil {
+		return err
+	}
+	if req.Response == nil || (req.Response.StatusCode != http.StatusTemporaryRedirect && req.Response.StatusCode != http.StatusPermanentRedirect) {
+		return nil
+	}
+	from, to := via[0].URL, req.URL
+	if sameHost(from, to) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s to %s", ErrCrossHostRedirect, from.Host, to.Host)
+}
+
+// sameHost reports whether a redirect from a to b stays on one host: the
+// same hostname, ignoring case, and the same port once a default one is
+// spelled out (80 for http, 443 for https), so https://h:443 is https://h; or
+// an upgrade from http on its default port to https on its default port, so
+// http://h and http://h:80 move to https://h.
+func sameHost(a, b *url.URL) bool {
+	if !strings.EqualFold(a.Hostname(), b.Hostname()) {
+		return false
+	}
+	from, to := effectivePort(a), effectivePort(b)
+	upgrade := a.Scheme == "http" && b.Scheme == schemeHTTPS && from == "80" && to == "443"
+	return from == to || upgrade
+}
+
+// effectivePort is u's port, or its scheme's default when it names none.
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == schemeHTTPS {
+		return "443"
+	}
+	return "80"
 }
 
 // RefuseDowngrades wraps next so that a request a client makes by following a
