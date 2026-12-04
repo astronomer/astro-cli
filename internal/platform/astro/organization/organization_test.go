@@ -503,6 +503,26 @@ func (s *Suite) TestIsOrgHosted() {
 	})
 }
 
+// The default export name stays a file in the working directory whatever the
+// Organization is called: separators in the name become dashes.
+func TestExportFileStemNamesAFileHere(t *testing.T) {
+	for name, want := range map[string]string{
+		"Org 1":            "org1",
+		"acme.io":          "acme.io",
+		"../../etc/passwd": "..-..-etc-passwd",
+		`..\..\Windows\x`:  "..-..-windows-x",
+		"C:evil":           "c-evil",
+	} {
+		got := exportFileStem(name)
+		if got != want {
+			t.Errorf("exportFileStem(%q) = %q, want %q", name, got, want)
+		}
+		if filepath.Base(got+"-logs.ndjson.gz") != got+"-logs.ndjson.gz" {
+			t.Errorf("exportFileStem(%q) = %q still names a path", name, got)
+		}
+	}
+}
+
 func (s *Suite) TestExportAuditLogs() {
 	// initialize empty config
 	testUtil.InitTestConfig(testUtil.LocalPlatform)

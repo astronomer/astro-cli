@@ -253,6 +253,23 @@ func Switch(ctx http_context.Context, orgNameOrID string, astroV1Client astrov1.
 	return now, nil
 }
 
+// exportFileStem is the Organization's name as the default export file starts
+// with: lowercased, without spaces, and with every character a path treats as
+// a separator (a slash, a backslash, a Windows drive colon) turned into a dash,
+// so the name, which another Organization Owner can set, names a file in the
+// working directory and never a path out of it.
+func exportFileStem(orgName string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ':
+			return -1
+		case '/', '\\', ':':
+			return '-'
+		}
+		return r
+	}, strings.ToLower(orgName))
+}
+
 // ExportAuditLogs writes the audit logs of the Organization orgName names, or
 // the current one, from earliest days back, gzipped, to filePath, or to a
 // file named for the Organization and the date when it is empty. It returns
@@ -297,7 +314,7 @@ func ExportAuditLogs(astroV1Client astrov1.APIClient, orgName, filePath string, 
 	// anywhere, and is written as given.
 	defaultName := filePath == ""
 	if defaultName {
-		orgName = strings.ReplaceAll(strings.ToLower(orgName), " ", "")
+		orgName = exportFileStem(orgName)
 
 		date := "-" + asOf.Format("20060102")
 		filePath = fmt.Sprintf("%s-logs-%d-day%s%s.ndjson.gz", orgName, earliest, pluralize(earliest), date)
