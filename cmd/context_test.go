@@ -23,11 +23,11 @@ func (s *CmdSuite) TestContextSwitch() {
 		return nil
 	}
 
-	s.Run("an Astro domain or short name goes through the saved login", func() {
+	s.Run("an Astro domain goes through the saved login", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
 		s.savedAstro("foo.example.com", "env12345.foo.example.com")
 		tests := map[string]string{
-			"prod":                     "astronomer.io",
+			"astronomer.io":            "astronomer.io",
 			"foo.example.com":          "foo.example.com",
 			"env12345.foo.example.com": "env12345.foo.example.com",
 		}

@@ -60,17 +60,3 @@ func TestGetURLToEndpoint(t *testing.T) {
 	}
 	assert.Equal(t, "https://env1.api.foo.example.com/v1", URLOnHost("https", "env1.api.foo.example.com", "v1"))
 }
-
-func TestExpandShortName(t *testing.T) {
-	for name, want := range map[string]string{
-		"prod":                    "astronomer.io",
-		"PROD":                    "astronomer.io",
-		"foo":                     "foo",
-		"env1234":                 "env1234",
-		"astronomer.io":           "astronomer.io",
-		"env1234.foo.example.com": "env1234.foo.example.com",
-		"Software.Example.com":    "Software.Example.com",
-	} {
-		assert.Equal(t, want, ExpandShortName(name), name)
-	}
-}

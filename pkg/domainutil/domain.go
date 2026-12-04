@@ -10,19 +10,6 @@ const (
 	LocalDomain   = "localhost"
 )
 
-var environmentShortNames = map[string]string{
-	"prod": DefaultDomain,
-}
-
-// ExpandShortName turns the short name of an Astronomer environment into its
-// host. Any other name comes back unchanged.
-func ExpandShortName(name string) string {
-	if host, ok := environmentShortNames[strings.ToLower(name)]; ok {
-		return host
-	}
-	return name
-}
-
 // APIHostCandidates are the hosts the Astro API of domain may be served on:
 // api.<domain>, and for a domain of more than two labels, <label>.api.<rest>,
 // the API of a domain that is one label below another.

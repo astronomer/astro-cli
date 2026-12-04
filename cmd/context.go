@@ -17,7 +17,6 @@ import (
 	"github.com/astronomer/astro-cli/context"
 	astroAuth "github.com/astronomer/astro-cli/internal/platform/astro/auth"
 	astrov1 "github.com/astronomer/astro-cli/internal/platform/astro/clients/astrov1"
-	"github.com/astronomer/astro-cli/pkg/domainutil"
 	"github.com/astronomer/astro-cli/pkg/input"
 	"github.com/astronomer/astro-cli/pkg/manifest"
 	"github.com/astronomer/astro-cli/pkg/picker"
@@ -117,7 +116,7 @@ func switchContext(cmd *cobra.Command, args []string, astroV1Client astrov1.APIC
 		}
 		args = []string{domain}
 	}
-	domain := domainutil.ExpandShortName(args[0])
+	domain := args[0]
 	var (
 		switched context.Info
 		err      error
@@ -233,7 +232,7 @@ func newContextDeleteCmd() *cobra.Command {
 		Long:    "Delete a context saved on this machine.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
-			removal, err := context.Delete(domainutil.ExpandShortName(args[0]), noPrompt)
+			removal, err := context.Delete(args[0], noPrompt)
 			if err != nil {
 				return err
 			}

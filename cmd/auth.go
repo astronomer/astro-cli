@@ -108,7 +108,7 @@ func resumeLoginVault(args []string) error {
 	}
 	domain := domainutil.DefaultDomain
 	if len(args) == 1 {
-		domain = domainutil.ExpandShortName(args[0])
+		domain = args[0]
 		if context.IsCloudDomain(domain) {
 			// The context the login is saved under, as cloudLogin names it.
 			domain = domainutil.FormatDomain(domain)
@@ -168,7 +168,7 @@ func runLogin(args []string, astroV1Client astrov1.APIClient, out io.Writer) err
 		return err
 	}
 	if len(args) == 1 {
-		domain := domainutil.ExpandShortName(args[0])
+		domain := args[0]
 		// Before anything is sent, the APC platform-version probe included: the
 		// domain becomes the API's host, and one carrying a user, a port or a
 		// path would send the login, token and all, to another host.
@@ -212,7 +212,7 @@ func runLogin(args []string, astroV1Client astrov1.APIClient, out io.Writer) err
 func logout(args []string, out io.Writer) error {
 	var domain string
 	if len(args) == 1 {
-		domain = domainutil.ExpandShortName(args[0])
+		domain = args[0]
 	} else {
 		c, err := context.GetCurrentContext()
 		if err != nil {

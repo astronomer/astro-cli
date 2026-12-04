@@ -134,7 +134,7 @@ func (s *CmdSuite) TestLoginSignupNewProductionAccount() {
 	s.False(got)
 }
 
-func (s *CmdSuite) TestLoginShortNames() {
+func (s *CmdSuite) TestLoginToAnAstroDomain() {
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
 	var got string
 	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
@@ -142,12 +142,12 @@ func (s *CmdSuite) TestLoginShortNames() {
 		return nil
 	}
 	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
-		s.Fail("a short name went to APC login", domain)
+		s.Fail("an Astro domain went to APC login", domain)
 		return nil
 	}
 	s.detectsAstro("foo.example.com", "env12345.foo.example.com")
 	tests := map[string]string{
-		"prod":                     "astronomer.io",
+		"astronomer.io":            "astronomer.io",
 		"foo.example.com":          "foo.example.com",
 		"env12345.foo.example.com": "env12345.foo.example.com",
 	}
@@ -400,20 +400,20 @@ func (s *CmdSuite) TestLogout() {
 	s.EqualError(err, "no context set; run astro login and try again")
 }
 
-func (s *CmdSuite) TestLogoutExpandsShortNames() {
+func (s *CmdSuite) TestLogoutOfAnAstroDomain() {
 	var loggedOut string
 	cloudLogout = func(domain string, out io.Writer) error {
 		loggedOut = domain
 		return nil
 	}
 	apcLogout = func(domain string) error {
-		s.Fail("a short name must not reach the APC logout", domain)
+		s.Fail("an Astro domain must not reach the APC logout", domain)
 		return nil
 	}
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
 	s.savedAstro("foo.example.com", "env41523.foo.example.com")
 
-	for short, host := range map[string]string{"prod": "astronomer.io", "foo.example.com": "foo.example.com", "env41523.foo.example.com": "env41523.foo.example.com"} {
+	for short, host := range map[string]string{"astronomer.io": "astronomer.io", "foo.example.com": "foo.example.com", "env41523.foo.example.com": "env41523.foo.example.com"} {
 		s.NoError(logout([]string{short}, io.Discard))
 		s.Equal(host, loggedOut)
 	}
