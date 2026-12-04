@@ -17,6 +17,7 @@ import (
 	astrov1_mocks "github.com/astronomer/astro-cli/internal/platform/astro/clients/astrov1/mocks"
 	"github.com/astronomer/astro-cli/pkg/airflowenv"
 	"github.com/astronomer/astro-cli/pkg/emfetch"
+	"github.com/astronomer/astro-cli/pkg/envschema"
 	testUtil "github.com/astronomer/astro-cli/pkg/testing"
 )
 
@@ -597,6 +598,50 @@ func TestLookupResolvesNativeConnection(t *testing.T) {
 	require.Equal(t, 5432, conn.ConnPort)
 	require.Equal(t, "warehouse", conn.ConnSchema)
 	require.Equal(t, "require", conn.ConnExtra["sslmode"])
+}
+
+// A revealed native connection is still a secret: its value is a whole
+// connection, password included, so a type warning never quotes it back.
+func TestARevealedConnectionIsSecret(t *testing.T) {
+	mc := typedClient(map[astrov1.ListEnvironmentObjectsParamsObjectType][]astrov1.EnvironmentObject{
+		astrov1.CONNECTION: {connObj("db_main", &astrov1.EnvironmentObjectConnection{
+			Type: "postgres", Host: ptr("db.example.com"), Login: ptr("admin"), Password: ptr("s3cret"),
+		})},
+	})
+	p := loggedInProvider(t, mc, true)
+
+	v, ok := p.Lookup("AIRFLOW_CONN_DB_MAIN")
+	require.True(t, ok, "revealed, the connection resolves")
+	require.Contains(t, v, "s3cret")
+	s, ok := p.(envresolve.Secrecy)
+	require.True(t, ok)
+	require.True(t, s.Secret("AIRFLOW_CONN_DB_MAIN"))
+}
+
+// End to end: a declaration whose check fails on a revealed workspace
+// connection is reported without quoting the connection, password included.
+func TestAWrongTypeWarningLeavesARevealedConnectionOut(t *testing.T) {
+	mc := typedClient(map[astrov1.ListEnvironmentObjectsParamsObjectType][]astrov1.EnvironmentObject{
+		astrov1.CONNECTION: {connObj("db_main", &astrov1.EnvironmentObjectConnection{
+			Type: "postgres", Host: ptr("db.example.com"), Login: ptr("admin"), Password: ptr("s3cret"),
+		})},
+	})
+	p := loggedInProvider(t, mc, true)
+	schema := &envschema.Schema{EnvVars: map[string]envschema.ValueSpec{
+		"AIRFLOW_CONN_DB_MAIN": {Type: envschema.TypeInt, Source: envschema.SourceWorkspace},
+	}}
+
+	res, err := envresolve.Resolve(envresolve.Inputs{Schema: schema, WorkspaceProvider: p})
+	require.NoError(t, err)
+	var reason string
+	for _, v := range res.Violations {
+		if v.Key == "AIRFLOW_CONN_DB_MAIN" && v.Kind == envschema.ViolationWrongType {
+			reason = v.Reason
+		}
+	}
+	require.NotEmpty(t, reason, "the declaration's check fails on the connection")
+	require.NotContains(t, reason, "s3cret")
+	require.NotContains(t, reason, "db.example.com")
 }
 
 // The platform takes an Airflow variable's own key or one already in env form,
