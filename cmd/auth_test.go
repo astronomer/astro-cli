@@ -21,14 +21,17 @@ func (s *CmdSuite) TestAuthRootCommand() {
 	s.Contains(output, "Authenticate to Astro or APC")
 }
 
-// A login to a domain it has no context for asks the domain whether it serves
-// the Astro API. One that does is saved with its API host and logs in to
-// Astro; one that does not logs in to APC and is not asked again.
+// A login to a domain it has no context for asks the domain's Houston first:
+// one that answers logs in to APC and is never asked for an Astro API. Any
+// other is asked whether it serves the Astro API. One that does is saved with
+// its API host and logs in to Astro; one that does not logs in to APC and is
+// not asked again.
 func (s *CmdSuite) TestLoginFindsAnAstroDomain() {
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
 	var asked []string
-	previous := detectAPIHost
-	s.T().Cleanup(func() { detectAPIHost = previous })
+	previous, previousHouston := detectAPIHost, houstonAnswers
+	s.T().Cleanup(func() { detectAPIHost, houstonAnswers = previous, previousHouston })
+	houstonAnswers = func(domain string) bool { return domain == "houston.example.net" }
 	detectAPIHost = func(domain string) (string, bool) {
 		asked = append(asked, domain)
 		if domain == "env1.foo.example.com" {
@@ -51,10 +54,11 @@ func (s *CmdSuite) TestLoginFindsAnAstroDomain() {
 	s.NoError(login(&cobra.Command{}, []string{"apc.example.net"}, nil, buf))
 	s.NoError(login(&cobra.Command{}, []string{"apc.example.net"}, nil, buf))
 	s.NoError(login(&cobra.Command{}, []string{"astronomer.io"}, nil, buf))
+	s.NoError(login(&cobra.Command{}, []string{"houston.example.net"}, nil, buf))
 
 	s.Equal([]string{"env1.foo.example.com", "astronomer.io"}, astro)
-	s.Equal([]string{"apc.example.net", "apc.example.net"}, apc)
-	s.Equal([]string{"env1.foo.example.com", "apc.example.net"}, asked, "astronomer.io and a saved context are never asked")
+	s.Equal([]string{"apc.example.net", "apc.example.net", "houston.example.net"}, apc)
+	s.Equal([]string{"env1.foo.example.com", "apc.example.net"}, asked, "astronomer.io, a saved context and a domain whose Houston answers are never asked")
 	s.Equal("env1.api.foo.example.com", config.SavedAPIHost("env1.foo.example.com"))
 }
 

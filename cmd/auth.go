@@ -27,6 +27,13 @@ var (
 	// detectAPIHost finds the Astro API of a domain login has not seen, so
 	// the login knows whether it is an Astro or an APC one.
 	detectAPIHost = cloudAuth.DetectAPIHost
+	// houstonAnswers reports whether domain's Houston answers the auth config
+	// query an APC login starts with, so an APC domain is never asked for an
+	// Astro API.
+	houstonAnswers = func(domain string) bool {
+		_, err := houstonClient.GetAuthConfig(&config.Context{Domain: domain})
+		return err == nil
+	}
 )
 
 // newLoginCommand is a top-level alias for "astro auth login" kept for backward compatibility.
@@ -45,11 +52,11 @@ func newLogoutCommand(out io.Writer) *cobra.Command {
 
 // rememberAstroDomain saves the Astro API host of a domain login has no
 // context for yet, when it has one, which makes it an Astro context from here
-// on. A domain with a context and no saved host is an APC one, and is not
-// asked again.
+// on. A domain whose Houston answers is an APC one and is not asked; nor is a
+// domain with a context and no saved host.
 func rememberAstroDomain(domain string) error {
 	c := config.Context{Domain: domain}
-	if c.ContextExists() {
+	if c.ContextExists() || houstonAnswers(domain) {
 		return nil
 	}
 	host, ok := detectAPIHost(domain)
