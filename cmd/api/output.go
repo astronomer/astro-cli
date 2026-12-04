@@ -105,7 +105,11 @@ func formatValue(v interface{}, colorize, terminal bool) (string, error) {
 		}
 		return "null", nil
 	default:
-		// For complex types, marshal to JSON
+		// For complex types, marshal to JSON. The buffer is not the terminal,
+		// so writeColorizedJSON cannot tell; the value is shown as text here.
+		if terminal {
+			v = linesIn(v)
+		}
 		var buf bytes.Buffer
 		if err := writeColorizedJSON(&buf, mustMarshal(v), colorize, "  "); err != nil {
 			return "", err
@@ -194,6 +198,14 @@ func writeColorizedJSON(w io.Writer, data []byte, colorize bool, indent string) 
 		// without the escapes it may carry (forTerminal).
 		_, writeErr := io.WriteString(w, forTerminal(w, string(data)))
 		return writeErr
+	}
+
+	// To a terminal its string values are shown as text (linesIn): the
+	// encoder escapes control characters, but not one that reorders or hides
+	// text. Object keys are left as they came, as linesIn leaves them. A pipe
+	// gets the value as it came.
+	if isTerminal(w) {
+		v = linesIn(v)
 	}
 
 	enc := jsoncolor.NewEncoder(w)

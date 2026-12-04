@@ -403,6 +403,41 @@ func TestResponseTextReachesATerminalWithoutEscapes(t *testing.T) {
 	}
 }
 
+// A JSON response printed whole, the default, shows its strings as text on a
+// terminal: the encoder already escapes control characters, and a character
+// that reorders or hides text (a right-to-left override) is dropped too. A
+// pipe gets the value as the response had it.
+func TestJSONResponseStringsReachATerminalAsText(t *testing.T) {
+	body := []byte(`{"run_id":"run_` + "\u202e" + `gnp.exe","n":1}`)
+	t.Run("to a terminal", func(t *testing.T) {
+		standInTerminal(t)
+		var buf bytes.Buffer
+		require.NoError(t, writeColorizedJSON(&buf, body, false, "  "))
+		assert.NotContains(t, buf.String(), "\u202e")
+		assert.Contains(t, buf.String(), `"run_gnp.exe"`)
+	})
+	t.Run("to a pipe", func(t *testing.T) {
+		var buf bytes.Buffer
+		require.NoError(t, writeColorizedJSON(&buf, body, false, "  "))
+		assert.Contains(t, buf.String(), "\u202e")
+	})
+}
+
+// A jq result that is an object or an array is encoded into a buffer, not the
+// terminal, so it is shown as text before it goes there.
+func TestJQObjectResultReachesATerminalAsText(t *testing.T) {
+	body := []byte(`{"items":[{"run_id":"run_\u202egnp.exe"}]}`)
+	var buf bytes.Buffer
+	// Only the output is the terminal, as in a real run: the buffer the
+	// result is encoded into first is not.
+	orig := isTerminal
+	t.Cleanup(func() { isTerminal = orig })
+	isTerminal = func(w io.Writer) bool { return w == &buf }
+	require.NoError(t, evaluateJQ(body, &buf, ".items[0]", false))
+	assert.NotContains(t, buf.String(), "\u202e")
+	assert.Contains(t, buf.String(), `"run_gnp.exe"`)
+}
+
 // A template's own color calls still color on a terminal: only the response's
 // strings are cleaned, not what the template adds.
 func TestTemplateColorsSurviveOnATerminal(t *testing.T) {
