@@ -189,7 +189,7 @@ var refreshLogin = func(domain, refreshToken string) (*astroauth.TokenResponse, 
 //
 // The CLI refreshes only the current context's token on its own. A project
 // names its own host, which need not be the current one — a production-linked
-// project used while the CLI is switched to dev — and without this its token
+// project used while the CLI is switched to another domain — and without this its token
 // would expire and every command would report the session expired, with
 // `astro login` as the fix, which switches the CLI back. The refresh writes the
 // domain's own context keys and never the current context pointer.

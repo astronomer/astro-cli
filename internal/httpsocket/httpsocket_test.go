@@ -78,9 +78,8 @@ func TestAstroHostsGoThroughTheSocketInPlaintext(t *testing.T) {
 
 	cases := []struct{ url, host, uri string }{
 		{"https://api.astronomer.io/v1/organizations?limit=5", "api.astronomer.io", "/v1/organizations?limit=5"},
-		{"https://pr12345.api.astronomer-dev.io/v1/organizations", "pr12345.api.astronomer-dev.io", "/v1/organizations"},
 		{"https://acme.astronomer.run/dabc123/api/v2/dags", "acme.astronomer.run", "/dabc123/api/v2/dags"},
-		{"https://ACME.astronomer-stage.run./d1/api/v2/dags", "ACME.astronomer-stage.run.", "/d1/api/v2/dags"},
+		{"https://ACME.astronomer.run./d1/api/v2/dags", "ACME.astronomer.run.", "/d1/api/v2/dags"},
 	}
 	for _, c := range cases {
 		t.Run(c.host, func(t *testing.T) {
@@ -184,12 +183,12 @@ func TestInstall(t *testing.T) {
 	}
 
 	t.Run("unset changes nothing", func(t *testing.T) {
-		require.NoError(t, Install(env(nil), nil))
+		require.NoError(t, Install(env(nil), nil, nil))
 		assert.Same(t, original, http.DefaultTransport)
 	})
 
 	t.Run("a bad host list is an error and changes nothing", func(t *testing.T) {
-		err := Install(env(map[string]string{SocketEnv: "/tmp/s", HostsEnv: "api*.example.com"}), nil)
+		err := Install(env(map[string]string{SocketEnv: "/tmp/s", HostsEnv: "api*.example.com"}), nil, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), HostsEnv)
 		assert.Same(t, original, http.DefaultTransport)
@@ -199,7 +198,7 @@ func TestInstall(t *testing.T) {
 		t.Cleanup(func() { http.DefaultTransport = original })
 		want, err := filepath.Abs("rel.sock")
 		require.NoError(t, err)
-		require.NoError(t, Install(env(map[string]string{SocketEnv: "rel.sock"}), nil))
+		require.NoError(t, Install(env(map[string]string{SocketEnv: "rel.sock"}), nil, nil))
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.astronomer.io/v1/x", http.NoBody)
 		require.NoError(t, err)
 		resp, err := (&http.Client{}).Do(req)
@@ -214,7 +213,7 @@ func TestInstall(t *testing.T) {
 		t.Cleanup(func() { http.DefaultTransport = original })
 		path, got := listen(t)
 		// An empty host list means the default, as an unset one does.
-		require.NoError(t, Install(env(map[string]string{SocketEnv: path, HostsEnv: " "}), nil))
+		require.NoError(t, Install(env(map[string]string{SocketEnv: path, HostsEnv: " "}), nil, nil))
 		require.IsType(t, &Router{}, http.DefaultTransport)
 		assert.Same(t, original, http.DefaultTransport.(*Router).direct)
 
@@ -225,4 +224,40 @@ func TestInstall(t *testing.T) {
 		resp.Body.Close()
 		assert.Equal(t, "api.astronomer.io", (<-got).host)
 	})
+
+	t.Run("the API hosts login saved go through the socket, read once at the first request", func(t *testing.T) {
+		t.Cleanup(func() { http.DefaultTransport = original })
+		path, got := listen(t)
+		calls := 0
+		saved := func() []string { calls++; return []string{"env1.api.foo.example.io"} }
+		require.NoError(t, Install(env(map[string]string{SocketEnv: path}), nil, saved))
+		assert.Zero(t, calls, "nothing is read before a request")
+		for _, url := range []string{"https://env1.api.foo.example.io/v1/x", "https://acme.foo.example.run/d1/api/v2/dags"} {
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
+			require.NoError(t, err)
+			resp, err := (&http.Client{}).Do(req)
+			require.NoError(t, err)
+			resp.Body.Close()
+			<-got
+		}
+		assert.Equal(t, 1, calls)
+	})
+
+	t.Run("a host list replaces the saved hosts too", func(t *testing.T) {
+		t.Cleanup(func() { http.DefaultTransport = original })
+		saved := func() []string { t.Error("the saved hosts were read"); return nil }
+		require.NoError(t, Install(env(map[string]string{SocketEnv: "/tmp/s", HostsEnv: "api.astronomer.io"}), nil, saved))
+		assert.Nil(t, http.DefaultTransport.(*Router).saved)
+	})
+}
+
+// A saved API host adds itself and the Airflow of its Deployments.
+func TestSavedHosts(t *testing.T) {
+	assert.Equal(t, []string{
+		"api.foo.example.io",
+		"*.foo.example.run",
+		"env1.api.foo.example.io",
+		"api.bar.example.com",
+	}, savedHosts([]string{"api.foo.example.io", "env1.api.foo.example.io", "api.bar.example.com"}))
+	assert.Empty(t, savedHosts(nil))
 }

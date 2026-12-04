@@ -78,7 +78,7 @@ type Deps struct {
 	// WorkspaceClients builds the client the Environment Manager read-through
 	// provider reads workspace-source values with, from the stored login for
 	// the manifest's domain — not the current context, so a production-linked
-	// project keeps reading production while the CLI is switched to dev. Nil
+	// project keeps reading production while the CLI is switched to another domain. Nil
 	// turns workspace resolution off. A test injects a fake.
 	WorkspaceClients emenv.ClientFactory
 

@@ -100,7 +100,7 @@ func TestClientVersionHeaderIsAlwaysSet(t *testing.T) {
 	}
 }
 
-func TestNormalizeAPIErrorUnlinkedPRPreview(t *testing.T) {
+func TestNormalizeAPIErrorUnlinkedSubdomain(t *testing.T) {
 	forbidden := []byte(`{"message":"oauth_user with id auth0|123 is forbidden"}`)
 	for _, tc := range []struct {
 		name string
@@ -109,26 +109,26 @@ func TestNormalizeAPIErrorUnlinkedPRPreview(t *testing.T) {
 		want string
 	}{
 		{
-			name: "a PR preview with no user for the login yet",
-			url:  "https://pr41517.api.astronomer-dev.io/v1/organizations",
+			name: "a subdomain with no user for the login yet",
+			url:  "https://env41517.api.foo.example.com/v1/organizations",
 			body: forbidden,
-			want: "you're logged in to PR previews, but pr41517 has no user for you yet. Run astro login pr41517 to create it, then run the command again",
+			want: "env41517.foo.example.com has no user for your login yet. Run astro login env41517.foo.example.com to create it, then run the command again",
 		},
 		{
 			name: "the same refusal from dev",
-			url:  "https://api.astronomer-dev.io/v1/organizations",
+			url:  "https://api.foo.example.com/v1/organizations",
 			body: forbidden,
 			want: "oauth_user with id auth0|123 is forbidden",
 		},
 		{
-			name: "another 403 from a PR preview",
-			url:  "https://pr41517.api.astronomer-dev.io/v1/organizations",
+			name: "another 403 from a subdomain",
+			url:  "https://env41517.api.foo.example.com/v1/organizations",
 			body: []byte(`{"message":"missing permission"}`),
 			want: "missing permission",
 		},
 		{
-			name: "another refusal worded is forbidden from a PR preview",
-			url:  "https://pr41517.api.astronomer-dev.io/v1/organizations",
+			name: "another refusal worded is forbidden from a subdomain",
+			url:  "https://env41517.api.foo.example.com/v1/organizations",
 			body: []byte(`{"message":"deployment dep-1 is forbidden"}`),
 			want: "deployment dep-1 is forbidden",
 		},

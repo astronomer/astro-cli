@@ -266,7 +266,7 @@ func (p *provider) load() {
 		}
 		// The manifest's domain picks the login and the org, not the current
 		// context: a production-linked project keeps reading production while
-		// the CLI is switched to dev. No login for that domain and the provider
+		// the CLI is switched to another domain. No login for that domain and the provider
 		// is simply absent. What counts as logged in comes from
 		// internal/astrosession, so this and the query commands never disagree
 		// about whether there is a session.

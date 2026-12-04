@@ -434,11 +434,11 @@ func fromLogin(login *config.Context, domain string, token bool) (string, Source
 // objects): the host the command names on its command line (explicit), else
 // the project manifest's [tool.astro] domain (project), else ASTRO_DOMAIN,
 // else astronomer.io. Each is normalized as `astro login` stores a host
-// ("https://cloud.astronomer-dev.io/" is "astronomer-dev.io").
+// ("https://cloud.astronomer.io/" is "astronomer.io").
 //
 // The saved context is not in the list: a token run takes nothing from the
-// saved login, its host included, so a machine switched to dev by an earlier
-// `astro login` does not send a production token to dev. A token is one
+// saved login, its host included, so a machine switched to another domain by an earlier
+// `astro login` does not send a production token to that domain. A token is one
 // credential for one host, and the run must name it. A run with no token does
 // not use this rule.
 func TokenHost(explicit, project string) string {

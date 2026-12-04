@@ -28,8 +28,11 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/astronomer/astro-cli/pkg/domainutil"
 )
 
 const (
@@ -41,17 +44,25 @@ const (
 )
 
 // DefaultHosts are the hosts that go through the socket when HostsEnv is not
-// set: the Astro API in each Astronomer environment, PR preview APIs, and the
-// Airflow of Astro Deployments, which is served under the .run domains.
+// set: the Astro API and the Airflow of Astro Deployments, which is served
+// under astronomer.run.
 var DefaultHosts = []string{
 	"api.astronomer.io",
-	"api.astronomer-dev.io",
-	"api.astronomer-stage.io",
-	"api.astronomer-perf.io",
-	"*.api.astronomer-dev.io",
 	"*.astronomer.run",
-	"*.astronomer-dev.run",
-	"*.astronomer-stage.run",
+}
+
+// savedHosts are the hosts that go through the socket for the Astro API
+// hosts astro login saved: each API host, and the Airflow of its Deployments,
+// served under <name>.run for an API under <name>.io.
+func savedHosts(apiHosts []string) []string {
+	var hosts []string
+	for _, h := range apiHosts {
+		hosts = append(hosts, h)
+		if name, ok := strings.CutSuffix(domainutil.APIHostBase(h), ".io"); ok && !slices.Contains(hosts, "*."+name+".run") {
+			hosts = append(hosts, "*."+name+".run")
+		}
+	}
+	return hosts
 }
 
 // Install replaces http.DefaultTransport with one that sends requests for the
@@ -67,7 +78,11 @@ var DefaultHosts = []string{
 // tells the user their requests went somewhere other than the network: a
 // socket set without their knowledge would otherwise be invisible. A command
 // that never talks to a listed host never calls it.
-func Install(getenv func(string) string, notice func(socket string)) error {
+//
+// apiHosts, when not nil, returns the Astro API hosts astro login saved, whose
+// hosts go through the socket too unless HostsEnv replaces the list. It is
+// called once, at the first request, after the config is read.
+func Install(getenv func(string) string, notice func(socket string), apiHosts func() []string) error {
 	socket := strings.TrimSpace(getenv(SocketEnv))
 	if socket == "" {
 		return nil
@@ -83,6 +98,7 @@ func Install(getenv func(string) string, notice func(socket string)) error {
 	// environment means the default rather than "no hosts".
 	if raw := strings.TrimSpace(getenv(HostsEnv)); raw != "" {
 		hosts = strings.Split(raw, ",")
+		apiHosts = nil
 	}
 	var connected func()
 	if notice != nil {
@@ -91,6 +107,13 @@ func Install(getenv func(string) string, notice func(socket string)) error {
 	rt, err := NewRouter(socket, hosts, http.DefaultTransport, connected)
 	if err != nil {
 		return err
+	}
+	if apiHosts != nil {
+		rt.saved = sync.OnceValue(func() matcher {
+			// Saved hosts are plain hosts and *.suffixes, so they parse.
+			m, _ := parseHosts(savedHosts(apiHosts())) //nolint:errcheck // see above
+			return m
+		})
 	}
 	http.DefaultTransport = rt
 	return nil
@@ -102,6 +125,9 @@ type Router struct {
 	socket  http.RoundTripper
 	direct  http.RoundTripper
 	matcher matcher
+	// saved, when not nil, matches the hosts of the Astro API hosts astro
+	// login saved.
+	saved func() matcher
 }
 
 // NewRouter builds a Router over socketPath for the given host patterns.
@@ -117,7 +143,7 @@ func NewRouter(socketPath string, hosts []string, direct http.RoundTripper, conn
 
 // RoundTrip implements http.RoundTripper.
 func (r *Router) RoundTrip(req *http.Request) (*http.Response, error) {
-	if r.matcher.match(req.URL.Hostname()) {
+	if host := req.URL.Hostname(); r.matcher.match(host) || (r.saved != nil && r.saved().match(host)) {
 		return r.socket.RoundTrip(req)
 	}
 	return r.direct.RoundTrip(req)

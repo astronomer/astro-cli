@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -13,11 +12,7 @@ import (
 	"github.com/astronomer/astro-cli/pkg/input"
 )
 
-var (
-	// CloudDomainRegex is used to differentiate cloud domain from software domain
-	CloudDomainRegex     = regexp.MustCompile(`(?:https:\/\/|^)(?:(pr\d{4,6})\.|)(?:cloud\.|)astronomer(?:-(dev|stage|perf))?\.io(?:\/|)$`)
-	contextDeleteWarnMsg = "Delete the current context %s?"
-)
+var contextDeleteWarnMsg = "Delete the current context %s?"
 
 // ContextExists checks to see if context exist in config
 func Exists(domain string) bool {
@@ -210,10 +205,7 @@ func IsCloudContext() bool {
 
 // IsCloudDomain returns whether the given domain is related to cloud platform or not
 func IsCloudDomain(domain string) bool {
-	if CloudDomainRegex.MatchString(domain) {
-		return true
-	}
-	if domainutil.PRPreviewDomainRegex.MatchString(domain) {
+	if isAstroHost(domain) {
 		return true
 	}
 
@@ -224,5 +216,26 @@ func IsCloudDomain(domain string) bool {
 		return true
 	}
 
+	return false
+}
+
+// isAstroHost reports whether domain is astronomer.io, or a domain astro login
+// found the Astro API of and saved, as someone might write it: with https:// in
+// front, a trailing slash, or the cloud UI's host (cloud.<domain>, or
+// <label>.cloud.<rest> for <label>.<rest>).
+func isAstroHost(domain string) bool {
+	d := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(domain, "https://"), "/"))
+	candidates := []string{d}
+	if rest, ok := strings.CutPrefix(d, "cloud."); ok {
+		candidates = append(candidates, rest)
+	}
+	if label, rest, ok := strings.Cut(d, ".cloud."); ok && !strings.Contains(label, ".") {
+		candidates = append(candidates, label+"."+rest)
+	}
+	for _, c := range candidates {
+		if c == domainutil.DefaultDomain || config.SavedAPIHost(c) != "" {
+			return true
+		}
+	}
 	return false
 }

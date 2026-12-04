@@ -19,15 +19,15 @@ func TestTokenHost(t *testing.T) {
 		want        string
 	}{
 		{"nothing names one", "", "", "", "astronomer.io"},
-		{"ASTRO_DOMAIN alone", "", "", "astronomer-dev.io", "astronomer-dev.io"},
-		{"the manifest alone", "", "astronomer-stage.io", "", "astronomer-stage.io"},
-		{"a command's own domain alone", "astronomer-test.io", "", "", "astronomer-test.io"},
-		{"the manifest over ASTRO_DOMAIN", "", "astronomer-stage.io", "astronomer-dev.io", "astronomer-stage.io"},
-		{"a command's own domain over the manifest", "astronomer-test.io", "astronomer-stage.io", "", "astronomer-test.io"},
-		{"a command's own domain over everything", "astronomer-test.io", "astronomer-stage.io", "astronomer-dev.io", "astronomer-test.io"},
-		{"a URL is normalized as login stores a host", "https://cloud.astronomer-dev.io/", "", "", "astronomer-dev.io"},
-		{"the manifest's host is normalized", "", "Cloud.Astronomer-Stage.io", "", "astronomer-stage.io"},
-		{"ASTRO_DOMAIN is normalized", "", "", "https://cloud.astronomer-dev.io", "astronomer-dev.io"},
+		{"ASTRO_DOMAIN alone", "", "", "foo.example.com", "foo.example.com"},
+		{"the manifest alone", "", "bar.example.com", "", "bar.example.com"},
+		{"a command's own domain alone", "test.example.org", "", "", "test.example.org"},
+		{"the manifest over ASTRO_DOMAIN", "", "bar.example.com", "foo.example.com", "bar.example.com"},
+		{"a command's own domain over the manifest", "test.example.org", "bar.example.com", "", "test.example.org"},
+		{"a command's own domain over everything", "test.example.org", "bar.example.com", "foo.example.com", "test.example.org"},
+		{"a URL is normalized as login stores a host", "https://cloud.foo.example.com/", "", "", "foo.example.com"},
+		{"the manifest's host is normalized", "", "Cloud.Bar.Example.com", "", "bar.example.com"},
+		{"ASTRO_DOMAIN is normalized", "", "", "https://cloud.foo.example.com", "foo.example.com"},
 		{"blank values name nothing", "  ", "", "  ", "astronomer.io"},
 	}
 	for _, tt := range tests {
@@ -43,10 +43,10 @@ func TestTokenHost(t *testing.T) {
 // A machine whose saved current context is dev does not move a token run's
 // host: with no manifest domain and no ASTRO_DOMAIN it is astronomer.io.
 func TestTokenHostIgnoresTheSavedContext(t *testing.T) {
-	writeConfig(t, `context: astronomer-dev.io
+	writeConfig(t, `context: foo.example.com
 contexts:
-  astronomer-dev_io:
-    domain: astronomer-dev.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev
     workspace: ws-dev
 `)
@@ -74,7 +74,7 @@ func TestResolveTokenClaimsOnTheManifestsHostWithNoSavedConfig(t *testing.T) {
 			writeConfig(t, "")
 			t.Setenv("ASTRO_DOMAIN", "")
 			testUtil.UseAPIToken(t, tt.permissions...)
-			got := Resolve(Request{Domain: "astronomer-dev.io", WantDeployment: true})
+			got := Resolve(Request{Domain: "foo.example.com", WantDeployment: true})
 			if got.Workspace != tt.wantWorkspace || got.WorkspaceSource != SourceToken {
 				t.Errorf("workspace = %q from %v, want %q from the token", got.Workspace, got.WorkspaceSource, tt.wantWorkspace)
 			}
@@ -91,16 +91,16 @@ func TestResolveTokenClaimsOnTheManifestsHostWithNoSavedConfig(t *testing.T) {
 // A token run on a dev saved context, naming another host, still has the
 // token's claims and never the saved Workspace.
 func TestResolveTokenClaimsWithADevSavedContext(t *testing.T) {
-	writeConfig(t, `context: astronomer-dev.io
+	writeConfig(t, `context: foo.example.com
 contexts:
-  astronomer-dev_io:
-    domain: astronomer-dev.io
+  foo_example_com:
+    domain: foo.example.com
     token: Bearer dev
     workspace: ws-dev
 `)
 	t.Setenv("ASTRO_DOMAIN", "")
 	testUtil.UseAPIToken(t, "organizationId:org", "workspaceId:ws-claim")
-	for _, domain := range []string{"", "astronomer.io", "astronomer-dev.io", "astronomer-stage.io"} {
+	for _, domain := range []string{"", "astronomer.io", "foo.example.com", "bar.example.com"} {
 		got := Resolve(Request{Domain: domain})
 		if got.Workspace != "ws-claim" || got.WorkspaceSource != SourceToken {
 			t.Errorf("domain %q: workspace = %q from %v, want the token's", domain, got.Workspace, got.WorkspaceSource)
@@ -142,7 +142,7 @@ func TestMissingNamesTheTokensKind(t *testing.T) {
 		} {
 			writeConfig(t, "")
 			testUtil.UseAPIToken(t, permissions...)
-			for _, domain := range []string{"", "astronomer-dev.io"} {
+			for _, domain := range []string{"", "foo.example.com"} {
 				if err := Resolve(Request{Domain: domain}).Require(); err != nil {
 					t.Errorf("%v on %q: %v", permissions, domain, err)
 				}

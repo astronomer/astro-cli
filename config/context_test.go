@@ -28,6 +28,21 @@ local:
 	s.EqualError(err, "no context set; run astro login and try again")
 }
 
+// The API host a login saved outlives a rewrite of its context that does not
+// name one, and only contexts with one are listed.
+func (s *Suite) TestAPIHostIsKept() {
+	initTestConfig()
+	c := Context{Domain: "foo.example.com", APIHost: "api.foo.example.com"}
+	s.NoError(c.SetContext())
+	s.NoError((&Context{Domain: "foo.example.com", UserEmail: "someone@example.com"}).SetContext())
+	s.Equal("api.foo.example.com", SavedAPIHost("foo.example.com"))
+	s.Equal("api.foo.example.com", APIHostFor("foo.example.com"))
+	s.Equal("api.bar.example.com", APIHostFor("bar.example.com"), "a domain with none saved is api.<domain>")
+	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetContext())
+	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetAPIHost("env1.api.foo.example.com"))
+	s.Equal([]string{"api.foo.example.com", "env1.api.foo.example.com"}, SavedAPIHosts())
+}
+
 func (s *Suite) TestPrintContext() {
 	defer input.ForceTerminalWriters()() // pins the layout a person reads; the piped form has its own test
 	fs := afero.NewMemMapFs()
@@ -311,40 +326,40 @@ contexts:
 func (s *Suite) TestSetSharedContextKey_SharesLoginAcrossTenant() {
 	fs := afero.NewMemMapFs()
 	configRaw := []byte(`
-context: pr1111.astronomer-dev.io
+context: env1111.foo.example.com
 contexts:
-  pr1111_astronomer-dev_io:
-    domain: pr1111.astronomer-dev.io
+  env1111_foo_example_com:
+    domain: env1111.foo.example.com
     auth_domain: https://sandbox.example.com/
     auth_client_id: sandbox-client
     workspace: ws-1111
     expiresin: 2000-01-01T00:00:00Z
-  pr2222_astronomer-dev_io:
-    domain: pr2222.astronomer-dev.io
+  env2222_foo_example_com:
+    domain: env2222.foo.example.com
     auth_domain: https://sandbox.example.com/
     auth_client_id: sandbox-client
     token: Bearer old
     workspace: ws-2222
-  astronomer-dev_io:
-    domain: astronomer-dev.io
-    auth_domain: https://auth.astronomer-dev.io/
+  foo_example_com:
+    domain: foo.example.com
+    auth_domain: https://auth.foo.example.com/
     auth_client_id: dev-client
     token: Bearer dev
-  pr3333_astronomer-dev_io:
-    domain: pr3333.astronomer-dev.io
+  env3333_foo_example_com:
+    domain: env3333.foo.example.com
     token: Bearer never-recorded
 `)
 	s.Require().NoError(afero.WriteFile(fs, HomeConfigFileForTesting(), configRaw, 0o777))
 	InitConfig(fs)
 
-	ctx := Context{Domain: "pr1111.astronomer-dev.io"}
+	ctx := Context{Domain: "env1111.foo.example.com"}
 	s.Require().NoError(ctx.SetSharedContextKey("token", "Bearer shared"))
 	s.Require().NoError(ctx.SetSharedContextKey("refreshtoken", "shared-refresh"))
 	s.Require().NoError(ctx.SetSharedExpiresIn(3600))
 	s.Require().NoError(ctx.SetContextKey("workspace", "ws-new"))
 
 	InitConfig(fs)
-	sibling, err := (&Context{Domain: "pr2222.astronomer-dev.io"}).GetContext()
+	sibling, err := (&Context{Domain: "env2222.foo.example.com"}).GetContext()
 	s.Require().NoError(err)
 	s.Equal("Bearer shared", sibling.Token)
 	s.Equal("shared-refresh", sibling.RefreshToken)
@@ -355,12 +370,12 @@ contexts:
 	s.NoError(err)
 	s.Equal(ownExpiry, siblingExpiry)
 
-	for domain, token := range map[string]string{"astronomer-dev.io": "Bearer dev", "pr3333.astronomer-dev.io": "Bearer never-recorded"} {
+	for domain, token := range map[string]string{"foo.example.com": "Bearer dev", "env3333.foo.example.com": "Bearer never-recorded"} {
 		other, err := (&Context{Domain: domain}).GetContext()
 		s.NoError(err)
 		s.Equal(token, other.Token)
 	}
-	own, err := (&Context{Domain: "pr1111.astronomer-dev.io"}).GetContext()
+	own, err := (&Context{Domain: "env1111.foo.example.com"}).GetContext()
 	s.NoError(err)
 	s.Equal("ws-new", own.Workspace)
 
@@ -381,10 +396,10 @@ contexts:
 		s.Require().NoError(ctx.SetContextKey("token", "Bearer api-token"))
 		s.Require().NoError(ctx.SetExpiresIn(3600))
 		s.Require().NoError(ctx.SetContextKey("refreshtoken", ""))
-		pr1111, err := ctx.GetContext()
+		env1111, err := ctx.GetContext()
 		s.NoError(err)
-		s.Equal("Bearer api-token", pr1111.Token)
-		sibling, err := (&Context{Domain: "pr2222.astronomer-dev.io"}).GetContext()
+		s.Equal("Bearer api-token", env1111.Token)
+		sibling, err := (&Context{Domain: "env2222.foo.example.com"}).GetContext()
 		s.NoError(err)
 		s.Equal("Bearer shared", sibling.Token)
 		s.Equal("shared-refresh", sibling.RefreshToken)
@@ -392,7 +407,7 @@ contexts:
 
 	s.Run("only a login field is shared", func() {
 		s.ErrorIs(ctx.SetSharedContextKey("workspace", "ws-shared"), errNotLoginField)
-		sibling, err := (&Context{Domain: "pr2222.astronomer-dev.io"}).GetContext()
+		sibling, err := (&Context{Domain: "env2222.foo.example.com"}).GetContext()
 		s.NoError(err)
 		s.Equal("ws-2222", sibling.Workspace)
 	})
@@ -400,15 +415,15 @@ contexts:
 
 func (s *Suite) TestContextsSharingLogin() {
 	initTestConfig()
-	s.Require().NoError((&Context{Domain: "pr1111.astronomer-dev.io"}).SetContext())
-	s.Require().NoError((&Context{Domain: "pr2222.astronomer-dev.io"}).SetContext())
-	s.Require().NoError((&Context{Domain: "pr1111.astronomer-dev.io"}).SetAuthTenant("https://sandbox.example.com/", "sandbox-client"))
-	s.Require().NoError((&Context{Domain: "pr2222.astronomer-dev.io"}).SetAuthTenant("https://sandbox.example.com/", "other-client"))
+	s.Require().NoError((&Context{Domain: "env1111.foo.example.com"}).SetContext())
+	s.Require().NoError((&Context{Domain: "env2222.foo.example.com"}).SetContext())
+	s.Require().NoError((&Context{Domain: "env1111.foo.example.com"}).SetAuthTenant("https://sandbox.example.com/", "sandbox-client"))
+	s.Require().NoError((&Context{Domain: "env2222.foo.example.com"}).SetAuthTenant("https://sandbox.example.com/", "other-client"))
 
 	sharing, err := ContextsSharingLogin("https://sandbox.example.com/", "sandbox-client")
 	s.NoError(err)
 	s.Len(sharing, 1)
-	s.Equal("pr1111.astronomer-dev.io", sharing[0].Domain)
+	s.Equal("env1111.foo.example.com", sharing[0].Domain)
 
 	sharing, err = ContextsSharingLogin("", "")
 	s.NoError(err)
@@ -418,7 +433,7 @@ func (s *Suite) TestContextsSharingLogin() {
 		fs := afero.NewMemMapFs()
 		configRaw := []byte(`
 contexts:
-  pr1111_astronomer-dev_io:
+  env1111_foo_example_com:
     auth_domain: https://sandbox.example.com/
     auth_client_id: sandbox-client
 `)
@@ -428,19 +443,19 @@ contexts:
 		sharing, err := ContextsSharingLogin("https://sandbox.example.com/", "sandbox-client")
 		s.NoError(err)
 		s.Require().Len(sharing, 1)
-		s.Equal("pr1111.astronomer-dev.io", sharing[0].Domain)
+		s.Equal("env1111.foo.example.com", sharing[0].Domain)
 	})
 }
 
 func (s *Suite) TestSetContextKey_KeepsDomainOfNewContext() {
 	initTestConfig()
-	ctx := Context{Domain: "pr1111.astronomer-dev.io"}
+	ctx := Context{Domain: "env1111.foo.example.com"}
 	s.Require().NoError(ctx.SetContext())
 	s.Require().NoError(ctx.SetContextKey("token", "Bearer new"))
 
 	contexts, err := ListContexts()
 	s.Require().NoError(err)
-	s.Equal("pr1111.astronomer-dev.io", contexts.Contexts["pr1111_astronomer-dev_io"].Domain)
+	s.Equal("env1111.foo.example.com", contexts.Contexts["env1111_foo_example_com"].Domain)
 }
 
 func (s *Suite) TestSetOrganizationContext() {

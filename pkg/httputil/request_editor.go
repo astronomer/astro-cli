@@ -86,24 +86,25 @@ func statusError(httpResp *http.Response, body []byte) *StatusError {
 		se.wrapped = ErrorRequest
 		return se
 	}
-	if pr, ok := unlinkedPRPreview(httpResp, decode.Message); ok {
-		se.msg = fmt.Sprintf("you're logged in to PR previews, but %s has no user for you yet. Run astro login %s to create it, then run the command again", pr, pr)
+	if domain, ok := unlinkedSubdomain(httpResp, decode.Message); ok {
+		se.msg = fmt.Sprintf("%s has no user for your login yet. Run astro login %s to create it, then run the command again", domain, domain)
 		return se
 	}
 	se.msg = decode.Message
 	return se
 }
 
-// unlinkedPRPreview reports the PR preview that refused a request because the
-// user is not in its database yet. One login works for every PR preview, but
-// each preview has its own database and answers 403 "oauth_user with id … is
-// forbidden" until a login there creates the user.
-func unlinkedPRPreview(httpResp *http.Response, message string) (string, bool) {
+// unlinkedSubdomain reports the domain that refused a request because the
+// user is not in its database yet. A login is shared by every domain on its
+// tenant, but a domain served from <label>.api.<rest> has a database of its own and
+// answers 403 "oauth_user with id … is forbidden" until a login there creates
+// the user.
+func unlinkedSubdomain(httpResp *http.Response, message string) (string, bool) {
 	if httpResp.StatusCode != http.StatusForbidden || httpResp.Request == nil ||
 		!strings.HasPrefix(message, "oauth_user with id ") || !strings.HasSuffix(message, " is forbidden") {
 		return "", false
 	}
-	return domainutil.PRPreviewOfAPIHost(httpResp.Request.URL.Hostname())
+	return domainutil.DomainOfAPIHost(httpResp.Request.URL.Hostname())
 }
 
 // NewRequestEditorFn returns a request editor that sets auth headers and the

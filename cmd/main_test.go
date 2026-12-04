@@ -32,6 +32,10 @@ func TestMain(m *testing.M) {
 	// over the developer's own SSH session must not change what these tests see.
 	os.Unsetenv("SSH_CONNECTION")
 	os.Unsetenv("SSH_TTY")
+	// No login here asks a domain's Houston or Astro API about it: those are
+	// requests to the network. A test that wants an answer sets its own.
+	detectAPIHost = func(string) (string, bool) { return "", false }
+	houstonAnswers = func(string) bool { return false }
 	finish := testenv.Isolate()
 	watching := emitWatch().Arm()
 	code := m.Run()

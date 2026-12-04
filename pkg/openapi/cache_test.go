@@ -91,10 +91,10 @@ func TestCloudCacheFileNameForDomain(t *testing.T) {
 	}{
 		{"default domain", "astronomer.io", CloudCacheFileName},
 		{"empty domain defaults", "", CloudCacheFileName},
-		{"dev domain", "astronomer-dev.io", "openapi-cache-astronomer-dev_io.json"},
-		{"stage domain", "astronomer-stage.io", "openapi-cache-astronomer-stage_io.json"},
-		{"perf domain", "astronomer-perf.io", "openapi-cache-astronomer-perf_io.json"},
-		{"PR preview domain", "pr1234.astronomer-dev.io", "openapi-cache-pr1234_astronomer-dev_io.json"},
+		{"dev domain", "foo.example.com", "openapi-cache-foo_example_com.json"},
+		{"stage domain", "bar.example.com", "openapi-cache-bar_example_com.json"},
+		{"perf domain", "baz.example.com", "openapi-cache-baz_example_com.json"},
+		{"subdomain", "env1234.foo.example.com", "openapi-cache-env1234_foo_example_com.json"},
 		{"localhost", "localhost", "openapi-cache-localhost.json"},
 	}
 	for _, tt := range tests {

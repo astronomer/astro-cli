@@ -43,7 +43,7 @@ func (s *CmdSuite) TestAuthTokenHasForce() {
 func (s *CmdSuite) TestLogin() {
 	buf := new(bytes.Buffer)
 	cloudDomain := "astronomer.io"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
 		s.Equal(cloudDomain, domain)
@@ -91,8 +91,9 @@ func (s *CmdSuite) TestLoginSignup() {
 	}
 	buf := new(bytes.Buffer)
 
-	// The config holds a context for astronomer.io and none for astronomer-dev.io.
-	const knownDomain, newDomain = "astronomer.io", "astronomer-dev.io"
+	// The config holds a context for astronomer.io and none for foo.example.com.
+	const knownDomain, newDomain = "astronomer.io", "foo.example.com"
+	s.detectsAstro(newDomain)
 
 	signup, signin = true, false
 	s.NoError(login([]string{knownDomain}, nil, buf))
@@ -113,8 +114,8 @@ func (s *CmdSuite) TestLoginSignup() {
 }
 
 func (s *CmdSuite) TestLoginSignupNewProductionAccount() {
-	// The config holds a context for astronomer-dev.io and none for astronomer.io.
-	testUtil.InitTestConfig(testUtil.CloudDevPlatform)
+	// The config holds a context for foo.example.com and none for astronomer.io.
+	testUtil.InitTestConfig(testUtil.CloudFooPlatform)
 	s.T().Cleanup(func() { token = "" })
 
 	var got bool
@@ -133,7 +134,7 @@ func (s *CmdSuite) TestLoginSignupNewProductionAccount() {
 	s.False(got)
 }
 
-func (s *CmdSuite) TestLoginShortNames() {
+func (s *CmdSuite) TestLoginToAnAstroDomain() {
 	testUtil.InitTestConfig(testUtil.CloudPlatform)
 	var got string
 	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
@@ -141,20 +142,72 @@ func (s *CmdSuite) TestLoginShortNames() {
 		return nil
 	}
 	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
-		s.Fail("a short name went to APC login", domain)
+		s.Fail("an Astro domain went to APC login", domain)
 		return nil
 	}
+	s.detectsAstro("foo.example.com", "env12345.foo.example.com")
 	tests := map[string]string{
-		"prod":                      "astronomer.io",
-		"stage":                     "astronomer-stage.io",
-		"dev":                       "astronomer-dev.io",
-		"pr12345":                   "pr12345.astronomer-dev.io",
-		"pr12345.astronomer-dev.io": "pr12345.astronomer-dev.io",
+		"astronomer.io":            "astronomer.io",
+		"foo.example.com":          "foo.example.com",
+		"env12345.foo.example.com": "env12345.foo.example.com",
 	}
 	for name, want := range tests {
 		s.NoError(login([]string{name}, nil, new(bytes.Buffer)))
 		s.Equal(want, got, name)
 	}
+	s.Equal("api.foo.example.com", config.SavedAPIHost("foo.example.com"), "the login saves the API host it found")
+	s.Empty(config.SavedAPIHost("astronomer.io"), "astronomer.io needs none")
+}
+
+// A domain whose Astro API does not answer logs in to APC, and a domain with
+// a context already is not asked again.
+func (s *CmdSuite) TestLoginToADomainWithNoAstroAPIIsAPC() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	var asked []string
+	previous := detectAPIHost
+	s.T().Cleanup(func() { detectAPIHost = previous })
+	detectAPIHost = func(domain string) (string, bool) {
+		asked = append(asked, domain)
+		return "", false
+	}
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
+		s.Fail("an APC domain went to Astro login", domain)
+		return nil
+	}
+	var got string
+	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
+		got = domain
+		return (&config.Context{Domain: domain}).SetContext()
+	}
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal("apc.example.net", got)
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal([]string{"apc.example.net"}, asked, "a saved APC context is not probed again")
+	s.Empty(config.SavedAPIHost("apc.example.net"))
+}
+
+// A domain whose Houston answers logs in to APC without its Astro API being
+// asked about: an APC login sends nothing it did not send before.
+func (s *CmdSuite) TestLoginToADomainWhoseHoustonAnswersIsAPC() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	previous, previousHouston := detectAPIHost, houstonAnswers
+	s.T().Cleanup(func() { detectAPIHost, houstonAnswers = previous, previousHouston })
+	houstonAnswers = func(string) bool { return true }
+	detectAPIHost = func(domain string) (string, bool) {
+		s.Fail("an APC domain was asked for an Astro API", domain)
+		return "", false
+	}
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
+		s.Fail("an APC domain went to Astro login", domain)
+		return nil
+	}
+	var got string
+	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
+		got = domain
+		return nil
+	}
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal("apc.example.net", got)
 }
 
 // A domain that is not a host alone is refused as a usage error before either
@@ -253,7 +306,7 @@ func (s *CmdSuite) TestLoginTokenAndOAuthConflict() {
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.T().Cleanup(func() { token, oAuth = "", false })
 
-	_, err := executeCommand("login", "astronomer_dev.com", "--token-login", "ci-token", "--oauth")
+	_, err := executeCommand("login", "apc.example.net", "--token-login", "ci-token", "--oauth")
 	s.ErrorContains(err, "[token-login oauth]")
 }
 
@@ -272,7 +325,7 @@ func (s *CmdSuite) TestLoginPassesTheTokenToAPC() {
 	token = "ci-token"
 
 	testUtil.InitTestConfig(testUtil.Initial)
-	s.NoError(login([]string{"astronomer_dev.com"}, nil, new(bytes.Buffer)))
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.NoError(login([]string{}, nil, new(bytes.Buffer)))
 	s.Equal([]string{"ci-token", "ci-token"}, got)
@@ -295,7 +348,7 @@ func (s *CmdSuite) TestLoginEmailVerificationPending() {
 
 func (s *CmdSuite) TestLogout() {
 	localDomain := "localhost"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	origCloudLogout, origAPCLogout := cloudLogout, apcLogout
 	defer func() { cloudLogout, apcLogout = origCloudLogout, origAPCLogout }()
@@ -347,18 +400,20 @@ func (s *CmdSuite) TestLogout() {
 	s.EqualError(err, "no context set; run astro login and try again")
 }
 
-func (s *CmdSuite) TestLogoutExpandsShortNames() {
+func (s *CmdSuite) TestLogoutOfAnAstroDomain() {
 	var loggedOut string
 	cloudLogout = func(domain string, out io.Writer) error {
 		loggedOut = domain
 		return nil
 	}
 	apcLogout = func(domain string) error {
-		s.Fail("a short name must not reach the APC logout", domain)
+		s.Fail("an Astro domain must not reach the APC logout", domain)
 		return nil
 	}
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	s.savedAstro("foo.example.com", "env41523.foo.example.com")
 
-	for short, host := range map[string]string{"prod": "astronomer.io", "dev": "astronomer-dev.io", "pr41523": "pr41523.astronomer-dev.io"} {
+	for short, host := range map[string]string{"astronomer.io": "astronomer.io", "foo.example.com": "foo.example.com", "env41523.foo.example.com": "env41523.foo.example.com"} {
 		s.NoError(logout([]string{short}, io.Discard))
 		s.Equal(host, loggedOut)
 	}

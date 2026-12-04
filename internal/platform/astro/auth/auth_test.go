@@ -131,6 +131,12 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	// domain and parses the response without hitting live environments.
 	originalHTTPClient := httpClient
 	t.Cleanup(func() { httpClient = originalHTTPClient })
+	// The other Astro domains are saved with the API host a login found.
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	for domain, host := range map[string]string{"foo.example.com": "api.foo.example.com", "bar.example.com": "api.bar.example.com", "env1234.foo.example.com": "env1234.api.foo.example.com"} {
+		c := config.Context{Domain: domain, APIHost: host}
+		assert.NoError(t, c.SetContext())
+	}
 
 	responses := map[string]Config{
 		"https://api.astronomer.io/private/v1alpha1/cli/auth-config": {
@@ -138,17 +144,17 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 			Audience:  "astronomer-ee",
 			DomainURL: "https://auth.astronomer.io/",
 		},
-		"https://api.astronomer-dev.io/private/v1alpha1/cli/auth-config": {
+		"https://api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-dev.io/",
+			DomainURL: "https://auth.foo.example.com/",
 		},
-		"https://api.astronomer-stage.io/private/v1alpha1/cli/auth-config": {
+		"https://api.bar.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "jsarDat3BeDXZ1monEAeqJPOvRvterpm",
 			Audience:  "astronomer-ee",
-			DomainURL: "https://auth.astronomer-stage.io/",
+			DomainURL: "https://auth.bar.example.com/",
 		},
-		"https://pr1234.api.astronomer-dev.io/private/v1alpha1/cli/auth-config": {
+		"https://env1234.api.foo.example.com/private/v1alpha1/cli/auth-config": {
 			ClientID:  "client-id",
 			Audience:  "audience",
 			DomainURL: "https://myURL.com/",
@@ -192,40 +198,40 @@ func Test_FetchDomainAuthConfig(t *testing.T) {
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-dev.io"
+	domain = "foo.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "PH3Nac2DtpSx1Tx3IGQmh2zaRbF5ubZG")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-dev.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.foo.example.com/")
 
-	domain = "fail.astronomer-dev.io"
+	domain = "fail.foo.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "astronomer-stage.io"
+	domain = "bar.example.com"
 	actual, err = FetchDomainAuthConfig(domain)
 	assert.NoError(t, err)
 	assert.Equal(t, actual.ClientID, "jsarDat3BeDXZ1monEAeqJPOvRvterpm")
 	assert.Equal(t, actual.Audience, "astronomer-ee")
-	assert.Equal(t, actual.DomainURL, "https://auth.astronomer-stage.io/")
+	assert.Equal(t, actual.DomainURL, "https://auth.bar.example.com/")
 
-	domain = "fail.astronomer-stage.io"
+	domain = "fail.bar.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	domain = "fail.astronomer-perf.io"
+	domain = "fail.baz.example.com"
 	_, err = FetchDomainAuthConfig(domain)
 	assert.Error(t, err)
 	assert.Errorf(t, err, "Error! Invalid domain. "+
 		"Are you trying to authenticate to APC? If so, change your current context with 'astro context switch'. ")
 
-	t.Run("pr preview is a valid domain", func(t *testing.T) {
-		domain = "pr1234.astronomer-dev.io"
+	t.Run("a subdomain is a valid domain", func(t *testing.T) {
+		domain = "env1234.foo.example.com"
 		actual, err = FetchDomainAuthConfig(domain)
 		assert.NoError(t, err)
 		assert.Equal(t, actual.ClientID, "client-id")
@@ -640,7 +646,7 @@ func TestShouldSignup(t *testing.T) {
 	}{
 		{"no context at all", nil, true},
 		{"a context for another domain only", map[string]config.Context{
-			"astronomer-dev.io": {Domain: "astronomer-dev.io", Token: "Bearer token"},
+			"foo.example.com": {Domain: "foo.example.com", Token: "Bearer token"},
 		}, true},
 		{"a context for this domain with nothing in it", map[string]config.Context{
 			domain: {Domain: domain},
@@ -684,9 +690,9 @@ func TestShouldSignup(t *testing.T) {
 	t.Run("only production opens the sign-up screen", func(t *testing.T) {
 		testUtil.InitTestConfig(testUtil.Initial)
 		assert.True(t, ShouldSignup("astronomer.io"))
-		assert.False(t, ShouldSignup("astronomer-dev.io"))
-		assert.False(t, ShouldSignup("astronomer-stage.io"))
-		assert.False(t, ShouldSignup("pr12345.astronomer-dev.io"))
+		assert.False(t, ShouldSignup("foo.example.com"))
+		assert.False(t, ShouldSignup("bar.example.com"))
+		assert.False(t, ShouldSignup("env12345.foo.example.com"))
 	})
 }
 
@@ -1544,8 +1550,8 @@ func TestLogin(t *testing.T) {
 		assert.NoError(t, err)
 		mockV1Client.AssertExpectations(t)
 	})
-	t.Run("can login to a pr preview environment successfully", func(t *testing.T) {
-		testUtil.InitTestConfig(testUtil.CloudPrPreview)
+	t.Run("can login to a subdomain successfully", func(t *testing.T) {
+		testUtil.InitTestConfig(testUtil.CloudSubdomain)
 		// mocking this as once a PR closes, test would fail
 		mockAuthConfigResponse := Config{
 			ClientID:  "client-id",
@@ -1581,7 +1587,10 @@ func TestLogin(t *testing.T) {
 		mockV1Client.On("GetSelfUserWithResponse", mock.Anything, mock.Anything).Return(&mockGetSelfResponse, nil).Once()
 		mockV1Client.On("ListOrganizationsWithResponse", mock.Anything, mock.Anything).Return(&mockOrganizationsResponse, nil).Once()
 
-		err = Login("pr5723.cloud.astronomer-dev.io", "", mockV1Client, os.Stdout, false, false, false)
+		// A login found this subdomain's API and saved it.
+		saved := config.Context{Domain: "env5723.foo.example.com", APIHost: "env5723.api.foo.example.com"}
+		assert.NoError(t, saved.SetContext())
+		err = Login("env5723.cloud.foo.example.com", "", mockV1Client, os.Stdout, false, false, false)
 		assert.NoError(t, err)
 		mockV1Client.AssertExpectations(t)
 	})
@@ -1807,10 +1816,31 @@ func checkUserSessionMocks() *astrov1_mocks.ClientWithResponsesInterface {
 
 func saveLogin(t *testing.T, domain, token, refreshToken string, expiresIn int64) {
 	t.Helper()
+	saveAPIHost(t, domain)
 	c := config.Context{Domain: domain}
 	assert.NoError(t, c.SetContextKey("token", token))
 	assert.NoError(t, c.SetContextKey("refreshtoken", refreshToken))
 	assert.NoError(t, c.SetExpiresIn(expiresIn))
+}
+
+// saveAPIHost saves the Astro API host of a test domain other than
+// astronomer.io, as astro login does when it finds one: env<N>.<rest> is
+// served from env<N>.api.<rest>, any other domain from api.<domain>.
+func saveAPIHost(t *testing.T, domain string) {
+	t.Helper()
+	if domain == "astronomer.io" {
+		return
+	}
+	host := "api." + domain
+	if label, rest, ok := strings.Cut(domain, "."); ok && strings.HasPrefix(label, "env") {
+		host = label + ".api." + rest
+	}
+	c := config.Context{Domain: domain, APIHost: host}
+	if c.ContextExists() {
+		assert.NoError(t, c.SetAPIHost(host))
+		return
+	}
+	assert.NoError(t, c.SetContext())
 }
 
 func TestLoginReusesSavedLogin(t *testing.T) {
@@ -1960,10 +1990,11 @@ func TestLoginReusesSavedLogin(t *testing.T) {
 	})
 
 	t.Run("a login to another host on the same tenant logs in a new host", func(t *testing.T) {
-		const loggedIn, newHost = "pr1111.astronomer-dev.io", "pr2222.astronomer-dev.io"
+		const loggedIn, newHost = "env1111.foo.example.com", "env2222.foo.example.com"
 		testUtil.InitTestConfig(testUtil.LocalPlatform)
 		saveLogin(t, loggedIn, "Bearer expired", "sandbox-refresh", -60)
 		assert.NoError(t, (&config.Context{Domain: loggedIn}).SetAuthTenant("https://auth.example.com/", "client-id"))
+		saveAPIHost(t, newHost) // as the login's probe does before it gets here
 		browserLogins := browserAuthenticator(t)
 		stubRefresh(t, astroauth.TokenResponse{AccessToken: "refreshed", ExpiresIn: 3600}, nil)
 		mockV1Client := checkUserSessionMocks()
@@ -1988,8 +2019,8 @@ func TestLoginReusesSavedLogin(t *testing.T) {
 
 	t.Run("a login on another tenant is not reused", func(t *testing.T) {
 		testUtil.InitTestConfig(testUtil.LocalPlatform)
-		saveLogin(t, "astronomer-stage.io", "Bearer still-good", "stage-refresh", 3600)
-		assert.NoError(t, (&config.Context{Domain: "astronomer-stage.io"}).SetAuthTenant("https://auth.astronomer-stage.io/", "stage-client"))
+		saveLogin(t, "bar.example.com", "Bearer still-good", "stage-refresh", 3600)
+		assert.NoError(t, (&config.Context{Domain: "bar.example.com"}).SetAuthTenant("https://auth.bar.example.com/", "stage-client"))
 		browserLogins := browserAuthenticator(t)
 		stubRefresh(t, astroauth.TokenResponse{}, errMock)
 		mockV1Client := checkUserSessionMocks()
@@ -1999,7 +2030,7 @@ func TestLoginReusesSavedLogin(t *testing.T) {
 		})
 
 		assert.Equal(t, 1, *browserLogins)
-		c, err := context.GetContext("astronomer-stage.io")
+		c, err := context.GetContext("bar.example.com")
 		assert.NoError(t, err)
 		assert.Equal(t, "Bearer still-good", c.Token)
 	})
@@ -2034,7 +2065,7 @@ func TestLoginReusesSavedLogin(t *testing.T) {
 }
 
 func TestSwitch(t *testing.T) {
-	const domain = "astronomer-dev.io"
+	const domain = "foo.example.com"
 	stubAuthConfig(t, Config{ClientID: "client-id", Audience: "audience", DomainURL: "https://auth.example.com/"})
 
 	t.Run("a saved login is refreshed and the context switched", func(t *testing.T) {
@@ -2045,7 +2076,7 @@ func TestSwitch(t *testing.T) {
 		mockV1Client := checkUserSessionMocks()
 
 		captureStdout(t, func() {
-			assert.NoError(t, Switch("cloud.astronomer-dev.io", mockV1Client, io.Discard))
+			assert.NoError(t, Switch("cloud.foo.example.com", mockV1Client, io.Discard))
 		})
 
 		assert.Equal(t, 0, *browserLogins)
@@ -2058,13 +2089,14 @@ func TestSwitch(t *testing.T) {
 
 	t.Run("without a working login it switches and says to log in", func(t *testing.T) {
 		testUtil.InitTestConfig(testUtil.LocalPlatform)
+		saveAPIHost(t, domain)
 		browserLogins := browserAuthenticator(t)
 		out := new(bytes.Buffer)
 
 		assert.NoError(t, Switch(domain, nil, out))
 
 		assert.Equal(t, 0, *browserLogins)
-		assert.Contains(t, out.String(), "Run 'astro login astronomer-dev.io' to log in")
+		assert.Contains(t, out.String(), "Run 'astro login foo.example.com' to log in")
 		c, err := config.GetCurrentContext()
 		assert.NoError(t, err)
 		assert.Equal(t, domain, c.Domain)
@@ -2081,7 +2113,7 @@ func TestSwitch(t *testing.T) {
 
 		assert.NoError(t, Switch(domain, nil, out))
 
-		assert.Contains(t, out.String(), "Switched to astronomer-dev.io, but could not check its login")
+		assert.Contains(t, out.String(), "Switched to foo.example.com, but could not check its login")
 		c, err := config.GetCurrentContext()
 		assert.NoError(t, err)
 		assert.Equal(t, domain, c.Domain)
@@ -2134,12 +2166,12 @@ func TestLogout(t *testing.T) {
 		current, err := config.GetCurrentContext()
 		assert.NoError(t, err)
 		assert.NoError(t, current.SetContextKey("refreshtoken", "current-refresh"))
-		assert.NoError(t, context.SetContext("astronomer-dev.io"))
-		saveLogin(t, "astronomer-dev.io", "Bearer other", "other-refresh", 3600)
+		assert.NoError(t, context.SetContext("foo.example.com"))
+		saveLogin(t, "foo.example.com", "Bearer other", "other-refresh", 3600)
 
-		assert.NoError(t, Logout("astronomer-dev.io", io.Discard))
+		assert.NoError(t, Logout("foo.example.com", io.Discard))
 
-		other, err := context.GetContext("astronomer-dev.io")
+		other, err := context.GetContext("foo.example.com")
 		assert.NoError(t, err)
 		assert.Empty(t, other.RefreshToken)
 		after, err := config.GetCurrentDomain()
@@ -2167,11 +2199,11 @@ func TestLogout(t *testing.T) {
 		testUtil.InitTestConfig(testUtil.LocalPlatform)
 		saved, err := config.GetCurrentDomain()
 		assert.NoError(t, err)
-		assert.NoError(t, context.SetContext("astronomer-dev.io"))
-		saveLogin(t, "astronomer-dev.io", "Bearer other", "other-refresh", 3600)
-		t.Setenv("ASTRO_DOMAIN", "astronomer-dev.io")
+		assert.NoError(t, context.SetContext("foo.example.com"))
+		saveLogin(t, "foo.example.com", "Bearer other", "other-refresh", 3600)
+		t.Setenv("ASTRO_DOMAIN", "foo.example.com")
 
-		assert.NoError(t, Logout("astronomer-dev.io", io.Discard))
+		assert.NoError(t, Logout("foo.example.com", io.Discard))
 		assert.Equal(t, saved, config.CFG.Context.GetHomeString(), "a logout from the ASTRO_DOMAIN domain cleared another saved selection")
 
 		assert.NoError(t, Logout(saved, io.Discard))
@@ -2225,17 +2257,17 @@ func TestLogout(t *testing.T) {
 
 	t.Run("logs out of every host on the same tenant", func(t *testing.T) {
 		testUtil.InitTestConfig(testUtil.LocalPlatform)
-		for _, host := range []string{"pr1111.astronomer-dev.io", "pr2222.astronomer-dev.io"} {
+		for _, host := range []string{"env1111.foo.example.com", "env2222.foo.example.com"} {
 			assert.NoError(t, context.SetContext(host))
 			assert.NoError(t, (&config.Context{Domain: host}).SetAuthTenant("https://auth.example.com/", "client-id"))
 		}
-		for _, host := range []string{"pr1111.astronomer-dev.io", "pr2222.astronomer-dev.io"} {
+		for _, host := range []string{"env1111.foo.example.com", "env2222.foo.example.com"} {
 			saveLogin(t, host, "Bearer shared", "shared-refresh", 3600)
 		}
 
-		assert.NoError(t, Logout("pr1111.astronomer-dev.io", io.Discard))
+		assert.NoError(t, Logout("env1111.foo.example.com", io.Discard))
 
-		c, err := context.GetContext("pr2222.astronomer-dev.io")
+		c, err := context.GetContext("env2222.foo.example.com")
 		assert.NoError(t, err)
 		assert.Empty(t, c.Token)
 		assert.Empty(t, c.RefreshToken)
@@ -2297,41 +2329,22 @@ func Test_writeResultToContext(t *testing.T) {
 		before.Add(expiry), after.Add(expiry), "test.user@astronomer.io")
 }
 
-func TestNoOrganizationPrompt(t *testing.T) {
-	t.Run("offers a free organization on a real Astro host", func(t *testing.T) {
-		out := new(bytes.Buffer)
-		prompt := noOrganizationPrompt("astronomer.io", out)
-		assert.Equal(t, "No Organization found. Create a free Organization now", prompt)
-		assert.Empty(t, out.String())
-	})
-
-	t.Run("points a preview environment at its existing data and offers a temporary org", func(t *testing.T) {
-		out := new(bytes.Buffer)
-		prompt := noOrganizationPrompt("pr41517.astronomer-dev.io", out)
-		assert.Contains(t, out.String(), "This is a preview environment")
-		assert.Contains(t, out.String(), "astro login pr41517 --force")
-		assert.Contains(t, out.String(), "the account it was set up with")
-		assert.NotContains(t, out.String(), "@", "the message names no account")
-		assert.Contains(t, prompt, "temporary Organization in pr41517")
-	})
-}
-
 func TestWriteToContextKeepsTokenOnlyLoginOnItsOwnHost(t *testing.T) {
 	testUtil.InitTestConfig(testUtil.LocalPlatform)
-	for _, host := range []string{"pr1111.astronomer-dev.io", "pr3333.astronomer-dev.io"} {
+	for _, host := range []string{"env1111.foo.example.com", "env3333.foo.example.com"} {
 		assert.NoError(t, context.SetContext(host))
 		assert.NoError(t, (&config.Context{Domain: host}).SetAuthTenant("https://auth.example.com/", "client-id"))
 	}
-	saveLogin(t, "pr1111.astronomer-dev.io", "Bearer browser", "browser-refresh", 3600)
+	saveLogin(t, "env1111.foo.example.com", "Bearer browser", "browser-refresh", 3600)
 
-	c := config.Context{Domain: "pr3333.astronomer-dev.io"}
+	c := config.Context{Domain: "env3333.foo.example.com"}
 	assert.NoError(t, Result{AccessToken: "pasted", ExpiresIn: 3600, UserEmail: "user@astronomer.test"}.writeToContext(&c))
 
-	sibling, err := context.GetContext("pr1111.astronomer-dev.io")
+	sibling, err := context.GetContext("env1111.foo.example.com")
 	assert.NoError(t, err)
 	assert.Equal(t, "Bearer browser", sibling.Token)
 	assert.Equal(t, "browser-refresh", sibling.RefreshToken)
-	own, err := context.GetContext("pr3333.astronomer-dev.io")
+	own, err := context.GetContext("env3333.foo.example.com")
 	assert.NoError(t, err)
 	assert.Equal(t, "Bearer pasted", own.Token)
 	assert.Empty(t, own.RefreshToken)
@@ -2399,8 +2412,44 @@ func TestExplicitLoginWorksWhenTheRunMayNotAsk(t *testing.T) {
 // one, says what resolves it, not a flag that restarts the login.
 func TestNoOrganizationRefusalNamesWhatResolvesIt(t *testing.T) {
 	t.Cleanup(input.SetGuard(func() string { return "with CI set it cannot" }))
-	_, err := askToCreateOrganization("astronomer.io", io.Discard)
+	_, err := askToCreateOrganization()
 	assert.True(t, input.IsRequired(err), "%v", err)
 	assert.ErrorContains(t, err, "create or join one in the Astro UI")
 	assert.NotContains(t, err.Error(), "--signup")
+}
+
+// DetectAPIHost asks each place an Astro API may be for the login
+// configuration, without a token, and takes the first that answers with one.
+func TestDetectAPIHost(t *testing.T) {
+	originalHTTPClient := httpClient
+	t.Cleanup(func() { httpClient = originalHTTPClient })
+	var asked []string
+	httpClient = testUtil.NewTestClient(func(req *http.Request) *http.Response {
+		asked = append(asked, req.URL.Host)
+		assert.Empty(t, req.Header.Get("Authorization"))
+		body := `{"message":"not found"}`
+		status := http.StatusNotFound
+		switch req.URL.Host {
+		case "env1.api.foo.example.com", "api.foo.example.com":
+			body, status = `{"clientId":"id","audience":"aud","domainUrl":"https://auth.example.com/"}`, http.StatusOK
+		case "api.env2.foo.example.com":
+			body, status = `{"anything":"else"}`, http.StatusOK
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewBufferString(body)), Header: make(http.Header)}
+	})
+
+	host, ok := DetectAPIHost("foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "api.foo.example.com", host)
+
+	asked = nil
+	host, ok = DetectAPIHost("env1.foo.example.com")
+	assert.True(t, ok)
+	assert.Equal(t, "env1.api.foo.example.com", host)
+	assert.Equal(t, []string{"api.env1.foo.example.com", "env1.api.foo.example.com"}, asked)
+
+	_, ok = DetectAPIHost("env2.foo.example.com")
+	assert.False(t, ok, "a 200 that is not a login configuration is not an Astro API")
+	_, ok = DetectAPIHost("apc.example.net")
+	assert.False(t, ok)
 }

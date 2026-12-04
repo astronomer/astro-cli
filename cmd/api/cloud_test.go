@@ -317,7 +317,7 @@ func TestInitCloudSpecCache(t *testing.T) {
 
 	t.Run("initializes cache for dev domain", func(t *testing.T) {
 		opts := &CloudOptions{}
-		ctx := &config.Context{Domain: "astronomer-dev.io"}
+		ctx := &config.Context{Domain: "foo.example.com"}
 		err := initCloudSpecCache(opts, ctx)
 		require.NoError(t, err)
 		assert.NotNil(t, opts.specCache)
@@ -642,7 +642,7 @@ func TestInitCloudSpecCache_Labs(t *testing.T) {
 		specURL string
 	}{
 		{"astronomer.io", "https://api.astronomer.io/spec/labs/v1"},
-		{"astronomer-dev.io", "https://api.astronomer-dev.io/spec/labs/v1"},
+		{"foo.example.com", "https://api.foo.example.com/spec/labs/v1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.domain, func(t *testing.T) {

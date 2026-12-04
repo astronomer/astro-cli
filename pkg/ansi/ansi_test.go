@@ -164,7 +164,7 @@ func (s *Suite) TestStylingTakesTextAsText() {
 		color = aurora.NewAurora(on)
 		p := Palette{aurora.NewAurora(on)}
 		for name, style := range map[string]func(string) string{
-			"Bold": Bold, "Green": Green, "Cyan": Cyan,
+			"Bold": Bold, "Green": Green,
 			"Palette.Bold": p.Bold, "Palette.Red": p.Red, "Palette.Green": p.Green,
 			"Palette.Cyan": p.Cyan, "Palette.Yellow": p.Yellow,
 		} {

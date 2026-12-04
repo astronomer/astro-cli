@@ -149,8 +149,6 @@ func Filter[T any](ss []T, test func(T) bool) (ret []T) {
 // astronomerRegistries are the registries that accept an Astro token.
 var astronomerRegistries = []string{
 	"images.astronomer.cloud",
-	"images.astronomer-dev.cloud",
-	"images.astronomer-stage.cloud",
 }
 
 // IsAstronomerRegistry reports whether text (a Dockerfile, an image
