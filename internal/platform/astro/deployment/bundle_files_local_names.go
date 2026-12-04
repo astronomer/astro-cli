@@ -12,16 +12,23 @@ import (
 	astrov1alpha1 "github.com/astronomer/astro-cli/internal/platform/astro/clients/astrov1alpha1"
 )
 
+// goosWindows is runtime.GOOS on Windows.
+const goosWindows = "windows"
+
 // foldForGOOS is how goos's usual filesystem compares names: as they are on
 // Linux; without case on macOS (APFS's default) and Windows, where trailing
 // dots and spaces of a name are dropped too. Two names that fold the same are
 // one path there. It mirrors foldFor in internal/platform/astro/ide, which an
 // import's extraction compares names by.
+//
+// It folds case only, not Unicode normalization: macOS file systems also treat
+// a name in NFC and the same name in NFD as one, which this does not, so a
+// bundle path spelled in the other form is not matched with its local file.
 func foldForGOOS(goos string) func(string) string {
 	switch goos {
 	case "darwin":
 		return strings.ToLower
-	case "windows":
+	case goosWindows:
 		return func(rel string) string {
 			parts := strings.Split(strings.ToLower(rel), string(filepath.Separator))
 			for i, part := range parts {
@@ -75,36 +82,45 @@ func (n *localNames) names(dir string) []string {
 	return names
 }
 
-// resolve returns relPath, slash-separated, with each segment spelled as the
-// entry it names on disk, so a bundle path .ENV is .env where one exists and
-// the file system ignores case. A segment no entry matches, and those after
-// it, stay as they are, for nothing there exists to be written over.
-func (n *localNames) resolve(relPath string) string {
-	segments := strings.Split(relPath, "/")
-	dir := "."
-	for i, segment := range segments {
-		spelled := ""
-		for _, name := range n.names(dir) {
-			if name == segment {
-				spelled = name
-				break
-			}
-			if spelled == "" && n.fold(name) == n.fold(segment) {
-				spelled = name
-			}
-		}
-		if spelled == "" {
-			break
-		}
-		segments[i] = spelled
-		dir = path.Join(dir, spelled)
+// resolveAll returns relPath, slash-separated, in every spelling it has on
+// disk: each segment as the entries it names are spelled, so a bundle path .ENV
+// is .env where one exists and the file system ignores case. Where several
+// entries fold to one segment (a case-sensitive volume can hold .env and .ENV)
+// each is a spelling. A segment no entry matches, and those after it, stay as
+// they are, for nothing there exists to be written over.
+func (n *localNames) resolveAll(relPath string) []string {
+	type branch struct {
+		spelled []string
+		dir     string
 	}
-	return strings.Join(segments, "/")
+	segments := strings.Split(relPath, "/")
+	branches := []branch{{dir: "."}}
+	var done []string
+	for i, segment := range segments {
+		var next []branch
+		for _, b := range branches {
+			matched := false
+			for _, name := range n.names(b.dir) {
+				if name == segment || n.fold(name) == n.fold(segment) {
+					matched = true
+					next = append(next, branch{spelled: append(slices.Clone(b.spelled), name), dir: path.Join(b.dir, name)})
+				}
+			}
+			if !matched {
+				done = append(done, strings.Join(append(slices.Clone(b.spelled), segments[i:]...), "/"))
+			}
+		}
+		branches = next
+	}
+	for _, b := range branches {
+		done = append(done, strings.Join(b.spelled, "/"))
+	}
+	return done
 }
 
 // excludedOnDisk reports whether the filter excludes the file at relPath under
-// localDir, or a directory above it, which relPath must already be spelled as
-// on disk: what a walk of localDir would have skipped.
+// localDir, or a directory above it, which relPath must be spelled as on disk
+// (see resolveAll): what a walk of localDir would have skipped.
 func (f *localFileFilter) excludedOnDisk(localDir, relPath string) bool {
 	if f.excluded(relPath) {
 		return true
@@ -125,7 +141,10 @@ func dropExcludedTransfers(plan *bundleSyncPlan, names *localNames, localDir str
 	dropped := 0
 	keep := func(paths []string) []string {
 		return slices.DeleteFunc(paths, func(relPath string) bool {
-			if !filter.excludedOnDisk(localDir, names.resolve(relPath)) {
+			// Any spelling that is excluded keeps the path out, so a volume that holds two names a bundle path folds to cannot be written over through the other.
+			if !slices.ContainsFunc(names.resolveAll(relPath), func(onDisk string) bool {
+				return filter.excludedOnDisk(localDir, onDisk)
+			}) {
 				return false
 			}
 			dropped++
@@ -140,25 +159,28 @@ func dropExcludedTransfers(plan *bundleSyncPlan, names *localNames, localDir str
 // checkListedPaths refuses a bundle listing that holds a path no local file
 // can be made for. It is deliberately narrower than the characters an upload
 // may use (bundlePathFault), because a bundle may already hold other ones.
-func checkListedPaths(listing *astrov1alpha1.BundleFileList) error {
+func checkListedPaths(listing *astrov1alpha1.BundleFileList, goos string) error {
 	for _, file := range listing.Files {
-		if fault := listedPathFault(file.Path); fault != "" {
+		if fault := listedPathFault(file.Path, goos); fault != "" {
 			return fmt.Errorf("the bundle lists the path %q, which cannot be synced to a local directory: it %s", file.Path, fault)
 		}
 	}
 	return nil
 }
 
-// listedPathFault says why a path in a bundle listing cannot name a local file, or returns "".
-func listedPathFault(p string) string {
+// listedPathFault says why a path in a bundle listing cannot name a local file
+// on goos, or returns "". An empty, "." or ".." segment, a leading slash and a
+// NUL are refused everywhere; a backslash and a colon only on Windows, where
+// they separate or qualify a path, since other systems hold names with them.
+func listedPathFault(p, goos string) string {
 	switch {
 	case strings.HasPrefix(p, "/"):
 		return "begins with '/'"
 	case strings.ContainsRune(p, 0):
 		return "holds a NUL character"
-	case strings.ContainsRune(p, '\\'):
+	case goos == goosWindows && strings.ContainsRune(p, '\\'):
 		return "holds a backslash"
-	case strings.ContainsRune(p, ':'):
+	case goos == goosWindows && strings.ContainsRune(p, ':'):
 		return "holds a colon"
 	}
 	for _, segment := range strings.Split(p, "/") {

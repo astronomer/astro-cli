@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -106,24 +107,36 @@ func openLocalRoot(dir string) (*os.Root, error) {
 }
 
 // openLocalFile opens the regular file at relPath under root. A path that is
-// not one, or was one when the directory was scanned and is not now, is an
-// error, which a plain open would not report for a link or a pipe put in its place.
+// not one, or that names a different file once opened than when it was looked
+// at, is an error, which a plain open would not report for a link or a pipe put
+// in its place.
+//
+// root is opened once, where a sync starts, and a watching sync reads through
+// it for as long as it runs: a sync directory replaced meanwhile is read as it
+// was, through the old directory, until the next sync starts.
 func openLocalFile(root *os.Root, relPath string) (*os.File, fs.FileInfo, error) {
 	name := filepath.FromSlash(relPath)
-	notRegular := fmt.Errorf("%s is not a regular file", filepath.Join(root.Name(), name))
-	info, err := root.Lstat(name)
+	scanned, err := root.Lstat(name)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !info.Mode().IsRegular() {
+	return openScanned(root, name, scanned)
+}
+
+// openScanned opens the file at name under root, which scanned described when
+// it was looked at, and refuses it unless it is that regular file.
+func openScanned(root *os.Root, name string, scanned fs.FileInfo) (*os.File, fs.FileInfo, error) {
+	notRegular := fmt.Errorf("%s is not a regular file", filepath.Join(root.Name(), name))
+	if !scanned.Mode().IsRegular() {
 		return nil, nil, notRegular
 	}
 	file, err := root.Open(name)
 	if err != nil {
 		return nil, nil, err
 	}
-	info, err = file.Stat()
-	if err == nil && !info.Mode().IsRegular() {
+	// A link swapped in between the look and the open leads to a regular file, but not the one looked at.
+	info, err := file.Stat()
+	if err == nil && (!info.Mode().IsRegular() || !os.SameFile(scanned, info)) {
 		err = notRegular
 	}
 	if err != nil {
@@ -447,7 +460,7 @@ func syncFromBundle(ctx httpContext.Context, src BundlePath, dst string, opts *B
 	if src.Path != "" && len(listing.Files) == 0 {
 		return fmt.Errorf("%s holds no files", src)
 	}
-	err = checkListedPaths(listing)
+	err = checkListedPaths(listing, runtime.GOOS)
 	if err != nil {
 		return err
 	}

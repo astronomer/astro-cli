@@ -1153,9 +1153,10 @@ func packBundleDirectory(ctx httpContext.Context, archive io.Writer, root *os.Ro
 }
 
 // unpackBundleDirectory writes the regular files in a gzipped tar under
-// localDir, refusing any path that
-// would land outside localDir or on a file it already wrote, and returns how
-// many files it wrote.
+// localDir, which it creates if it does not exist, and returns how many files
+// it wrote. It refuses any path that would land outside localDir or on a file
+// it already wrote; unpackBundleFiles does the writing, into a directory
+// that is already open.
 func unpackBundleDirectory(ctx httpContext.Context, archive io.Reader, localDir string) (int, error) {
 	root, err := createLocalRoot(localDir)
 	if err != nil {

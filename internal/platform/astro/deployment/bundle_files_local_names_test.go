@@ -109,18 +109,34 @@ func (s *Suite) TestDropExcludedTransfers() {
 	s.Run("resolves each segment, with Windows ignoring trailing dots and spaces", func() {
 		_, root, _ := newDir()
 		windows := newLocalNames(root, foldForGOOS("windows"))
-		s.Equal(".env", windows.resolve(".ENV."))
-		s.Equal("lib/pyvenv.cfg", windows.resolve("LIB /PYVENV.cfg"))
-		s.Equal("src/new/deep.py", windows.resolve("SRC/new/deep.py"), "nothing exists below src/new")
-		s.Equal("missing/.ENV", windows.resolve("missing/.ENV"), "nothing exists below a missing directory")
-		s.Equal(".ENV", newLocalNames(nil, lower).resolve(".ENV"), "no local directory yet")
+		s.Equal([]string{".env"}, windows.resolveAll(".ENV."))
+		s.Equal([]string{"lib/pyvenv.cfg"}, windows.resolveAll("LIB /PYVENV.cfg"))
+		s.Equal([]string{"src/new/deep.py"}, windows.resolveAll("SRC/new/deep.py"), "nothing exists below src/new")
+		s.Equal([]string{"missing/.ENV"}, windows.resolveAll("missing/.ENV"), "nothing exists below a missing directory")
+		s.Equal([]string{".ENV"}, newLocalNames(nil, lower).resolveAll(".ENV"), "no local directory yet")
+	})
+
+	s.Run("drops a transfer when any entry that folds to its name is excluded", func() {
+		dir := s.T().TempDir()
+		// The fold ignores a trailing underscore, so two entries fold together on any file system, as .env and .ENV do on a case-sensitive volume.
+		fold := func(name string) string { return strings.TrimRight(name, "_") }
+		writeLocalFiles(s, dir, map[string]string{"config_": "plain", "config": "plain", ".env_": "x", ".env": "secret", "dir/f": "f"})
+		filter, err := newLocalFileFilter(dir, BundleFilterOptions{Excludes: []string{"/config_"}})
+		s.Require().NoError(err)
+		names := newLocalNames(openTestRoot(s, dir), fold)
+
+		s.ElementsMatch([]string{".env", ".env_"}, names.resolveAll(".env__"))
+		plan := &bundleSyncPlan{added: []string{".env_", "config", "dir/new.py"}}
+		s.Equal(2, dropExcludedTransfers(plan, names, dir, filter), "an entry that is excluded decides, wherever it sorts")
+		s.Equal([]string{"dir/new.py"}, plan.added)
 	})
 }
 
 func (s *Suite) TestSyncFromBundleRefusesUnusableListedPaths() {
 	testUtil.InitTestConfig(testUtil.LocalPlatform)
 
-	for _, listed := range []string{"./credentials.json", "a/../x", "/abs", `a\b`, "a:b", "a//b", "a\x00b"} {
+	// The paths refused on every system; a colon and a backslash are refused only on Windows (TestListedPathFault).
+	for _, listed := range []string{"./credentials.json", "a/../x", "/abs", "a//b", "a\x00b"} {
 		s.Run("refuses "+listed, func() {
 			toDir := s.T().TempDir()
 			writeLocalFiles(s, toDir, map[string]string{"keep.py": "keep"})
@@ -136,6 +152,28 @@ func (s *Suite) TestSyncFromBundleRefusesUnusableListedPaths() {
 			s.FileExists(filepath.Join(toDir, "keep.py"))
 			s.NoFileExists(filepath.Join(toDir, "ok.py"))
 		})
+	}
+}
+
+func (s *Suite) TestListedPathFault() {
+	for _, tc := range []struct {
+		path, goos string
+		refused    bool
+	}{
+		{"dags/report:2024.csv", "linux", false},
+		{"dags/report:2024.csv", "darwin", false},
+		{"dags/report:2024.csv", "windows", true},
+		{`dags/a\b.py`, "linux", false},
+		{`dags/a\b.py`, "windows", true},
+		{"./a.py", "linux", true},
+		{"a/../b.py", "darwin", true},
+		{"/abs", "linux", true},
+		{"a//b", "linux", true},
+		{"a\x00b", "linux", true},
+		{"", "linux", true},
+		{"dags/ok.py", "windows", false},
+	} {
+		s.Equal(tc.refused, listedPathFault(tc.path, tc.goos) != "", "%q on %s", tc.path, tc.goos)
 	}
 }
 
@@ -188,6 +226,35 @@ func (s *Suite) TestLocalAccessStaysInsideTheSyncDirectory() {
 		s.NotContains(archive.String(), "outside")
 	})
 
+	s.Run("localDigests and packBundleDirectory refuse a file swapped for a link to another file in the directory", func() {
+		dir := s.T().TempDir()
+		symlinks(dir)
+		writeLocalFiles(s, dir, map[string]string{"a.py": "a", "b.py": "b"})
+		root := openTestRoot(s, dir)
+		s.Require().NoError(os.Remove(filepath.Join(dir, "a.py")))
+		s.Require().NoError(os.Symlink("b.py", filepath.Join(dir, "a.py")))
+
+		_, err := localDigests(root, []string{"a.py"})
+		s.ErrorContains(err, "is not a regular file")
+	})
+
+	s.Run("a file swapped for a link to another file in the directory between the scan and the open is refused", func() {
+		dir := s.T().TempDir()
+		symlinks(dir)
+		writeLocalFiles(s, dir, map[string]string{"a.py": "a", "b.py": "b"})
+		root := openTestRoot(s, dir)
+		scanned, err := root.Lstat("a.py")
+		s.Require().NoError(err)
+		s.Require().NoError(os.Remove(filepath.Join(dir, "a.py")))
+		s.Require().NoError(os.Symlink("b.py", filepath.Join(dir, "a.py")))
+
+		_, _, err = openScanned(root, "a.py", scanned)
+		s.ErrorContains(err, "is not a regular file")
+		file, _, err := openScanned(root, "b.py", mustLstat(s, root, "b.py"))
+		s.Require().NoError(err)
+		s.NoError(file.Close())
+	})
+
 	s.Run("localDigests refuses a directory where a file was", func() {
 		dir := s.T().TempDir()
 		writeLocalFiles(s, dir, map[string]string{"a.py/inner": "x"})
@@ -195,4 +262,10 @@ func (s *Suite) TestLocalAccessStaysInsideTheSyncDirectory() {
 		_, err := localDigests(openTestRoot(s, dir), []string{"a.py"})
 		s.ErrorContains(err, "is not a regular file")
 	})
+}
+
+func mustLstat(s *Suite, root *os.Root, name string) os.FileInfo {
+	info, err := root.Lstat(name)
+	s.Require().NoError(err)
+	return info
 }
