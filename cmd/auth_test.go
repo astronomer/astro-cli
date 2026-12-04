@@ -186,6 +186,30 @@ func (s *CmdSuite) TestLoginToADomainWithNoAstroAPIIsAPC() {
 	s.Empty(config.SavedAPIHost("apc.example.net"))
 }
 
+// A domain whose Houston answers logs in to APC without its Astro API being
+// asked about: an APC login sends nothing it did not send before.
+func (s *CmdSuite) TestLoginToADomainWhoseHoustonAnswersIsAPC() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	previous, previousHouston := detectAPIHost, houstonAnswers
+	s.T().Cleanup(func() { detectAPIHost, houstonAnswers = previous, previousHouston })
+	houstonAnswers = func(string) bool { return true }
+	detectAPIHost = func(domain string) (string, bool) {
+		s.Fail("an APC domain was asked for an Astro API", domain)
+		return "", false
+	}
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
+		s.Fail("an APC domain went to Astro login", domain)
+		return nil
+	}
+	var got string
+	apcLogin = func(domain string, oAuthOnly bool, username, password, token, houstonVersion string, client houston.ClientInterface, out io.Writer) error {
+		got = domain
+		return nil
+	}
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
+	s.Equal("apc.example.net", got)
+}
+
 // A domain that is not a host alone is refused as a usage error before either
 // login runs, or the APC platform-version probe sends anything: spliced into
 // the API's URL, a user, a port or a path would move the login to another host.
