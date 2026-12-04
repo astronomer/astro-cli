@@ -283,6 +283,23 @@ func TestCheckRefusesALinkToACredentialOutsideAnyRepository(t *testing.T) {
 	assert.Error(t, r.Err())
 }
 
+// A link to the kubeconfig at kubectl's default path (~/.kube/config, named
+// plain "config") is refused as one reached out of the project.
+func TestCheckRefusesALinkToAKubeconfig(t *testing.T) {
+	project := t.TempDir()
+	writeFiles(t, project, map[string]string{"dags/a.py": ""})
+	home := t.TempDir()
+	writeFiles(t, home, map[string]string{".kube/config": "apiVersion: v1\n"})
+	if err := os.Symlink(filepath.Join(home, ".kube", "config"), filepath.Join(project, "cluster.yaml")); err != nil {
+		t.Skipf("symlinks unavailable here: %v", err)
+	}
+
+	r := check(t, project, "")
+	require.Len(t, r.Outside, 1, "cluster.yaml looks like nothing; ~/.kube/config does")
+	assert.Contains(t, r.Outside[0], "cluster.yaml → ")
+	assert.Error(t, r.Err())
+}
+
 // A linked file that cannot be resolved (gone since the survey) is asked
 // about as its outermost link, never as a path beyond any link; a file under
 // no link is asked about as listed, without resolving anything.
@@ -414,6 +431,7 @@ func TestLooksSecret(t *testing.T) {
 		"putty.ppk", "prod.tfvars", "terraform.tfstate", "prod.env", "local.env", "app.env.prod",
 		".pgpass", "include/.pgpass", ".docker/config.json", "home/.docker/config.json", "token.json",
 		"include/token.json", "client_secret.json", "client_secret_123.apps.googleusercontent.com.json",
+		".kube/config", "home/u/.kube/config",
 	} {
 		assert.True(t, LooksSecret(p), p)
 	}
@@ -421,7 +439,7 @@ func TestLooksSecret(t *testing.T) {
 		"target/manifest.json", "dags/keys.py", "include/key.txt", "aws/config.yaml",
 		"service.json", "sa.json", "env.py", "include/monkey.json", "environment.py", "envoy.yaml",
 		"config.json", "docker/config.json", "secrets.py", "include/secret_santa.csv", "tokens.json",
-		"client_secret.txt",
+		"client_secret.txt", ".kube/cache/discovery/x.json", "kube/config", "config",
 	} {
 		assert.False(t, LooksSecret(p), p)
 	}

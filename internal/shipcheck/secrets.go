@@ -62,6 +62,9 @@ func LooksSecret(p string) bool {
 	if base == "config.json" && slices.Contains(segs, ".docker") {
 		return true // docker registry auth
 	}
+	if base == "config" && len(segs) > 1 && segs[len(segs)-2] == ".kube" {
+		return true // a kubeconfig, at kubectl's default path
+	}
 	for _, pat := range secretNames {
 		// The patterns are this file's own and all well formed, so Match
 		// cannot fail on them.
