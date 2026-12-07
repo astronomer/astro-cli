@@ -431,7 +431,8 @@ func TestLooksSecret(t *testing.T) {
 		"putty.ppk", "prod.tfvars", "terraform.tfstate", "prod.env", "local.env", "app.env.prod",
 		".pgpass", "include/.pgpass", ".docker/config.json", "home/.docker/config.json", "token.json",
 		"include/token.json", "client_secret.json", "client_secret_123.apps.googleusercontent.com.json",
-		".kube/config", "home/u/.kube/config",
+		".kube/config", "home/u/.kube/config", ".kube/config-prod", ".kube/prod.yaml",
+		".kube/clusters/prod/config", ".kube/cache",
 	} {
 		assert.True(t, LooksSecret(p), p)
 	}
@@ -439,7 +440,7 @@ func TestLooksSecret(t *testing.T) {
 		"target/manifest.json", "dags/keys.py", "include/key.txt", "aws/config.yaml",
 		"service.json", "sa.json", "env.py", "include/monkey.json", "environment.py", "envoy.yaml",
 		"config.json", "docker/config.json", "secrets.py", "include/secret_santa.csv", "tokens.json",
-		"client_secret.txt", ".kube/cache/discovery/x.json", "kube/config", "config",
+		"client_secret.txt", ".kube/cache/discovery/x.json", ".kube/http-cache/abc", "kube/config", "config",
 	} {
 		assert.False(t, LooksSecret(p), p)
 	}
