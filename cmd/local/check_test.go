@@ -1149,3 +1149,67 @@ func TestCheckIsBlockedByAnEnvDeclarationThatDoesNotParse(t *testing.T) {
 		t.Errorf("stdout should name the declaration, got %q", out.String())
 	}
 }
+
+// A finding's message is text from somewhere else. Shown on a terminal it is
+// text: its styling survives, the rest of an escape sequence does not. Sent to
+// a file or a pipe it is left as it came.
+func TestRenderCheckShowsFindingTextAsTextOnATerminal(t *testing.T) {
+	res := checks.Result{Findings: []checks.Finding{{
+		Kind:     checks.KindImportError,
+		Severity: checks.SeverityError,
+		File:     "dags/bad.py",
+		Message:  "E: x\x1b]52;c;AAAA\x07\n  File y\x1b[2J",
+	}}}
+	render := func(out *bytes.Buffer) {
+		t.Helper()
+		r := cliout.Renderer{Format: cliout.FormatText, Out: out, Err: &bytes.Buffer{}}
+		if err := renderCheck(r, res, false, false, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var plain bytes.Buffer
+	render(&plain)
+	if !strings.Contains(plain.String(), "\x1b]52;c;AAAA\x07") {
+		t.Errorf("a pipe should get the bytes as rendered: %q", plain.String())
+	}
+
+	defer input.ForceTerminalWriters()()
+	var term bytes.Buffer
+	render(&term)
+	got := term.String()
+	if strings.ContainsRune(got, '\a') || strings.Contains(got, "\x1b]") || strings.Contains(got, "\x1b[2J") {
+		t.Errorf("a terminal got an escape it would act on: %q", got)
+	}
+	if !strings.Contains(got, "File y") {
+		t.Errorf("the frames should still show: %q", got)
+	}
+}
+
+// The --target report is written the same way: on a terminal, text from
+// elsewhere (here an operation's error) is shown as text; to a pipe, as it came.
+func TestRenderTargetChecksShowsTextAsTextOnATerminal(t *testing.T) {
+	reports := []checks.TargetReport{{Target: "prod", OpError: "boom\x1b]52;c;AAAA\x07 \x1b[2Jafter"}}
+	render := func(out *bytes.Buffer) {
+		t.Helper()
+		r := cliout.Renderer{Format: cliout.FormatText, Out: out, Err: &bytes.Buffer{}}
+		_ = renderTargetChecks(r, reports, false)
+	}
+
+	var plain bytes.Buffer
+	render(&plain)
+	if !strings.Contains(plain.String(), "\x1b]52;c;AAAA\x07") {
+		t.Errorf("a pipe should get the bytes as rendered: %q", plain.String())
+	}
+
+	defer input.ForceTerminalWriters()()
+	var term bytes.Buffer
+	render(&term)
+	got := term.String()
+	if strings.ContainsRune(got, '\a') || strings.Contains(got, "\x1b]") || strings.Contains(got, "\x1b[2J") {
+		t.Errorf("a terminal got an escape it would act on: %q", got)
+	}
+	if !strings.Contains(got, "== prod ==") || !strings.Contains(got, "after") {
+		t.Errorf("the report should still show: %q", got)
+	}
+}

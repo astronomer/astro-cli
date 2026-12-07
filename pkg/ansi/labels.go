@@ -95,9 +95,10 @@ func labelFor(w io.Writer, text string, color func(Palette, string) string) stri
 
 // paletteFor is the palette of the process stream w is: stderr's (ForStderr)
 // for Messages, stdout's (ForStdout) for Output. ok is false for any other
-// writer, whose terminal neither palette knows.
+// writer, whose terminal neither palette knows. A text renderer's guard around
+// one of them (input.TerminalWriter) keeps its colors, so it is looked through.
 func paletteFor(w io.Writer) (p Palette, ok bool) {
-	switch w {
+	switch input.Underlying(w) {
 	case io.Writer(Messages):
 		return ForStderr(), true
 	case io.Writer(Output):
