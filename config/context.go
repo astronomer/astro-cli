@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/astronomer/astro-cli/pkg/ansi"
+	"github.com/astronomer/astro-cli/pkg/domainutil"
 	"github.com/astronomer/astro-cli/pkg/secrets"
 )
 
@@ -419,18 +420,36 @@ func SavedAPIHost(domain string) string {
 	return stringField(viperHome.GetStringMap(contextsKey+"."+cKey), "api_host")
 }
 
-// SavedAPIHosts are the Astro API hosts astro login saved, one per context
-// that has one.
+// IsSavedAstroContext reports whether domain has a context an Astro login
+// saved: one with the API host it found, or with an organization, which only
+// an Astro login saves.
+func IsSavedAstroContext(domain string) bool {
+	c := Context{Domain: domain}
+	cKey, err := c.GetContextKey()
+	if err != nil {
+		return false
+	}
+	saved := viperHome.GetStringMap(contextsKey + "." + cKey)
+	return stringField(saved, "api_host") != "" || stringField(saved, "organization") != ""
+}
+
+// SavedAPIHosts are the Astro API hosts of the saved Astro contexts: the one
+// astro login saved, else api.<domain> for one saved before hosts were.
 func SavedAPIHosts() []string {
 	var hosts []string
 	contexts, _ := viperHome.AllSettings()[contextsKey].(map[string]interface{})
 	for key := range contexts {
-		if host := stringField(viperHome.GetStringMap(contextsKey+"."+key), "api_host"); host != "" {
+		saved := viperHome.GetStringMap(contextsKey + "." + key)
+		host := stringField(saved, "api_host")
+		if domain := stringField(saved, "domain"); host == "" && domain != "" && domain != domainutil.DefaultDomain && stringField(saved, "organization") != "" {
+			host = "api." + domain
+		}
+		if host != "" {
 			hosts = append(hosts, host)
 		}
 	}
 	slices.Sort(hosts)
-	return hosts
+	return slices.Compact(hosts)
 }
 
 // APIHostFor is the host of domain's Astro API: the one login saved, else

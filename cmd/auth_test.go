@@ -16,6 +16,7 @@ import (
 
 	"github.com/astronomer/astro-cli/cmd/cliout"
 	"github.com/astronomer/astro-cli/config"
+	astroContext "github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/internal/platform/apc/houston"
 	astroAuth "github.com/astronomer/astro-cli/internal/platform/astro/auth"
 	"github.com/astronomer/astro-cli/internal/platform/astro/clients/astrov1"
@@ -184,6 +185,35 @@ func (s *CmdSuite) TestLoginToADomainWithNoAstroAPIIsAPC() {
 	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
 	s.Equal([]string{"apc.example.net"}, asked, "a saved APC context is not probed again")
 	s.Empty(config.SavedAPIHost("apc.example.net"))
+}
+
+// An Astro login saved before API hosts were is still an Astro context, by
+// its organization, and the next login to it finds and saves the host.
+func (s *CmdSuite) TestLoginFindsTheAPIOfAnOlderAstroLogin() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	older := config.Context{Domain: "env2.foo.example.com", Organization: "org-id", Token: "token"}
+	s.Require().NoError(older.SetContext())
+	s.True(astroContext.IsCloudDomain("env2.foo.example.com"), "its organization makes it Astro")
+
+	previous, previousHouston := detectAPIHost, houstonAnswers
+	s.T().Cleanup(func() { detectAPIHost, houstonAnswers = previous, previousHouston })
+	houstonAnswers = func(domain string) bool {
+		s.Fail("an Astro context's Houston was asked", domain)
+		return false
+	}
+	detectAPIHost = func(string) (string, bool) { return "env2.api.foo.example.com", true }
+	var astro []string
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
+		astro = append(astro, domain)
+		return nil
+	}
+
+	s.NoError(login([]string{"env2.foo.example.com"}, nil, new(bytes.Buffer)))
+	s.Equal([]string{"env2.foo.example.com"}, astro)
+	s.Equal("env2.api.foo.example.com", config.SavedAPIHost("env2.foo.example.com"))
+	saved, err := older.GetContext()
+	s.NoError(err)
+	s.Equal("org-id", saved.Organization, "the rest of the context is kept")
 }
 
 // A domain whose Houston answers logs in to APC without its Astro API being

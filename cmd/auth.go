@@ -144,21 +144,27 @@ func apcPlatformVersion(domain string) string {
 	return houstonVersion
 }
 
-// rememberAstroDomain saves the Astro API host of a domain login has no
-// context for yet, when it has one, which makes it an Astro context from here
-// on. A domain whose Houston answers is an APC one and is not asked; nor is a
-// domain with a context and no saved host.
+// rememberAstroDomain finds and saves the Astro API host of a domain login has
+// none saved for, which makes it an Astro context from here on: a new domain
+// whose Houston does not answer, or an Astro context saved before hosts were.
+// A domain with a context from an APC login is not asked.
 func rememberAstroDomain(domain string) error {
+	if domain == domainutil.DefaultDomain || domain == domainutil.LocalDomain || config.SavedAPIHost(domain) != "" {
+		return nil
+	}
 	c := config.Context{Domain: domain}
-	if c.ContextExists() || houstonAnswers(domain) {
+	exists := c.ContextExists()
+	if exists && !config.IsSavedAstroContext(domain) || !exists && houstonAnswers(domain) {
 		return nil
 	}
 	host, ok := detectAPIHost(domain)
 	if !ok {
 		return nil
 	}
-	if err := c.SetContext(); err != nil {
-		return err
+	if !exists {
+		if err := c.SetContext(); err != nil {
+			return err
+		}
 	}
 	return c.SetAPIHost(host)
 }
@@ -177,10 +183,8 @@ func runLogin(args []string, astroV1Client astrov1.APIClient, out io.Writer) err
 		}
 		// A domain other than astronomer.io is an Astro one when its Astro API
 		// answers; the host is saved, so later commands know without asking.
-		if !context.IsCloudDomain(domain) {
-			if err := rememberAstroDomain(domainutil.FormatDomain(domain)); err != nil {
-				return err
-			}
+		if err := rememberAstroDomain(domainutil.FormatDomain(domain)); err != nil {
+			return err
 		}
 		// check if user provided a valid cloud domain
 		if !context.IsCloudDomain(domain) {

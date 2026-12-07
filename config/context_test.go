@@ -29,7 +29,9 @@ local:
 }
 
 // The API host a login saved outlives a rewrite of its context that does not
-// name one, and only contexts with one are listed.
+// name one. The hosts listed are those saved, and api.<domain> for an Astro
+// context saved before hosts were (example.com and test.com here, which have
+// an organization); a context with neither, as an APC login saves, is not.
 func (s *Suite) TestAPIHostIsKept() {
 	initTestConfig()
 	c := Context{Domain: "foo.example.com", APIHost: "api.foo.example.com"}
@@ -40,7 +42,12 @@ func (s *Suite) TestAPIHostIsKept() {
 	s.Equal("api.bar.example.com", APIHostFor("bar.example.com"), "a domain with none saved is api.<domain>")
 	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetContext())
 	s.NoError((&Context{Domain: "env1.foo.example.com"}).SetAPIHost("env1.api.foo.example.com"))
-	s.Equal([]string{"api.foo.example.com", "env1.api.foo.example.com"}, SavedAPIHosts())
+	s.NoError((&Context{Domain: "apc.example.net"}).SetContext())
+	s.Equal([]string{"api.example.com", "api.foo.example.com", "api.test.com", "env1.api.foo.example.com"}, SavedAPIHosts())
+	s.True(IsSavedAstroContext("example.com"))
+	s.True(IsSavedAstroContext("env1.foo.example.com"))
+	s.False(IsSavedAstroContext("apc.example.net"))
+	s.False(IsSavedAstroContext("unsaved.example.com"))
 }
 
 func (s *Suite) TestPrintContext() {

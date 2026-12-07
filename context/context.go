@@ -205,22 +205,18 @@ func IsCloudContext() bool {
 
 // IsCloudDomain returns whether the given domain is related to cloud platform or not
 func IsCloudDomain(domain string) bool {
-	if isAstroHost(domain) {
-		return true
-	}
-
 	// Case when user is connected to localhost && internal.localhost.platform (1.x: local.platform) is set to cloud in astro config.
 	// Only localhost itself: a domain that merely contains the word (localhost.example.com) is
 	// someone else's host, and a cloud login there would hand it an Astro token.
-	if domain == domainutil.LocalDomain && config.CFG.LocalPlatform.GetString() == config.CloudPlatform {
-		return true
+	// The setting alone decides localhost, whatever its saved context holds.
+	if domain == domainutil.LocalDomain {
+		return config.CFG.LocalPlatform.GetString() == config.CloudPlatform
 	}
-
-	return false
+	return isAstroHost(domain)
 }
 
-// isAstroHost reports whether domain is astronomer.io, or a domain astro login
-// found the Astro API of and saved, as someone might write it: with https:// in
+// isAstroHost reports whether domain is astronomer.io, or a domain an Astro
+// login saved a context for, as someone might write it: with https:// in
 // front, a trailing slash, or the cloud UI's host (cloud.<domain>, or
 // <label>.cloud.<rest> for <label>.<rest>).
 func isAstroHost(domain string) bool {
@@ -233,7 +229,7 @@ func isAstroHost(domain string) bool {
 		candidates = append(candidates, label+"."+rest)
 	}
 	for _, c := range candidates {
-		if c == domainutil.DefaultDomain || config.SavedAPIHost(c) != "" {
+		if c == domainutil.DefaultDomain || config.IsSavedAstroContext(c) {
 			return true
 		}
 	}
