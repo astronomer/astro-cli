@@ -133,7 +133,7 @@ func (s *Suite) TestDropExcludedTransfers() {
 }
 
 func (s *Suite) TestDropExcludedTransfersIgnoresUnicodeNormalFormOnDarwin() {
-	const nfc, nfd = "café", "café"
+	const nfc, nfd = "caf\u00e9", "cafe\u0301"
 	s.NotEqual(nfc, nfd)
 
 	dir := s.T().TempDir()
