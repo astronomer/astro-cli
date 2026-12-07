@@ -10,6 +10,7 @@ import (
 
 	"github.com/astronomer/astro-cli/astro-client-v1"
 	"github.com/astronomer/astro-cli/config"
+	astroContext "github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/houston"
 	testUtil "github.com/astronomer/astro-cli/pkg/testing"
 )
@@ -60,6 +61,35 @@ func (s *CmdSuite) TestLoginFindsAnAstroDomain() {
 	s.Equal([]string{"apc.example.net", "apc.example.net", "houston.example.net"}, apc)
 	s.Equal([]string{"env1.foo.example.com", "apc.example.net"}, asked, "astronomer.io, a saved context and a domain whose Houston answers are never asked")
 	s.Equal("env1.api.foo.example.com", config.SavedAPIHost("env1.foo.example.com"))
+}
+
+// An Astro login saved before API hosts were is still an Astro context, by
+// its organization, and the next login to it finds and saves the host.
+func (s *CmdSuite) TestLoginFindsTheAPIOfAnOlderAstroLogin() {
+	testUtil.InitTestConfig(testUtil.CloudPlatform)
+	older := config.Context{Domain: "env2.foo.example.com", Organization: "org-id", Token: "token"}
+	s.Require().NoError(older.SetContext())
+	s.True(astroContext.IsCloudDomain("env2.foo.example.com"), "its organization makes it Astro")
+
+	previous, previousHouston := detectAPIHost, houstonAnswers
+	s.T().Cleanup(func() { detectAPIHost, houstonAnswers = previous, previousHouston })
+	houstonAnswers = func(domain string) bool {
+		s.Fail("an Astro context's Houston was asked", domain)
+		return false
+	}
+	detectAPIHost = func(string) (string, bool) { return "env2.api.foo.example.com", true }
+	var astro []string
+	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink bool) error {
+		astro = append(astro, domain)
+		return nil
+	}
+
+	s.NoError(login(&cobra.Command{}, []string{"env2.foo.example.com"}, nil, new(bytes.Buffer)))
+	s.Equal([]string{"env2.foo.example.com"}, astro)
+	s.Equal("env2.api.foo.example.com", config.SavedAPIHost("env2.foo.example.com"))
+	saved, err := older.GetContext()
+	s.NoError(err)
+	s.Equal("org-id", saved.Organization, "the rest of the context is kept")
 }
 
 func (s *CmdSuite) TestLogin() {

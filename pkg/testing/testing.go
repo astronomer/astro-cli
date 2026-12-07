@@ -91,6 +91,8 @@ disable_env_objects: false
 		testConfig = fmt.Sprintf(testConfig, "baz.example.com", strings.Replace("baz.example.com", ".", "_", -1), "baz.example.com")
 	case SoftwarePlatform:
 		testConfig = fmt.Sprintf(testConfig, "apc.example.net", strings.Replace("apc.example.net", ".", "_", -1), "apc.example.net")
+		// An APC login saves no organization.
+		testConfig = strings.Replace(testConfig, "    organization: test-org-id\n    organization_short_name: test-org-short-name\n", "", 1)
 	case LocalPlatform:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
 	case Initial:

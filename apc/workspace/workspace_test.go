@@ -194,7 +194,7 @@ func (s *Suite) TestGetWorkspaceSelectionId() {
 	// Create a mock client
 	testUtil.InitTestConfig("software")
 	api := new(mocks.ClientInterface)
-	api.On("ListWorkspaces", "test-org-id").Return([]houston.Workspace{
+	api.On("ListWorkspaces", "").Return([]houston.Workspace{
 		{ID: "123", Label: "Workspace 1"},
 		{ID: "456", Label: "Workspace 2"},
 	}, nil)

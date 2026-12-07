@@ -172,6 +172,18 @@ func SavedAPIHost(domain string) string {
 	return saved.APIHost
 }
 
+// IsSavedAstroContext reports whether domain has a context an Astro login
+// saved: one with the API host it found, or with an organization, which only
+// an Astro login saves.
+func IsSavedAstroContext(domain string) bool {
+	c := Context{Domain: domain}
+	saved, err := c.GetContext()
+	if err != nil {
+		return false
+	}
+	return saved.APIHost != "" || saved.Organization != ""
+}
+
 // APIHostFor is the host of domain's Astro API: the one login saved, else
 // api.<domain>.
 func APIHostFor(domain string) string {

@@ -196,8 +196,8 @@ func IsCloudDomain(domain string) bool {
 	return false
 }
 
-// isAstroHost reports whether domain is astronomer.io, or a domain astro login
-// found the Astro API of and saved, as someone might write it: with https:// in
+// isAstroHost reports whether domain is astronomer.io, or a domain an Astro
+// login saved a context for, as someone might write it: with https:// in
 // front, a trailing slash, or the cloud UI's host (cloud.<domain>, or
 // <label>.cloud.<rest> for <label>.<rest>).
 func isAstroHost(domain string) bool {
@@ -210,7 +210,7 @@ func isAstroHost(domain string) bool {
 		candidates = append(candidates, label+"."+rest)
 	}
 	for _, c := range candidates {
-		if c == domainutil.DefaultDomain || config.SavedAPIHost(c) != "" {
+		if c == domainutil.DefaultDomain || config.IsSavedAstroContext(c) {
 			return true
 		}
 	}
