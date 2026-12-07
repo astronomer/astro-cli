@@ -38,7 +38,7 @@ func TestAPCLinkingIsWiredUnderAPC(t *testing.T) {
 	var d local.Deps
 	wireLinkPickers(&d, apcPlatform, astrov1_mocks.NewClientWithResponsesInterface(t), houston_mocks.NewClientInterface(t), &bytes.Buffer{})
 	require.NotNil(t, d.APC)
-	assert.Equal(t, "astronomer_dev.com", d.APC.Domain)
+	assert.Equal(t, "apc.example.net", d.APC.Domain)
 	ws, err := d.APC.CurrentWorkspace()
 	require.NoError(t, err)
 	assert.Equal(t, "ck05r3bor07h40d02y2hw4n4v", ws)

@@ -243,9 +243,9 @@ func TestDeploymentIDLoggedOutSaysLogIn(t *testing.T) {
 func TestDeploymentIDNamesTheListingsOutage(t *testing.T) {
 	fake := &fakeDeployments{t: t, listStatus: http.StatusUnauthorized}
 	l := finder(fake)
-	l.domain = "astronomer-dev.io"
+	l.domain = "foo.example.com"
 	_, err := l.DeploymentID(context.Background(), "etl-prod", "ws-given", "")
-	if err == nil || !strings.Contains(err.Error(), "astro login astronomer-dev.io") || !strings.Contains(err.Error(), "workspace ws-given") {
+	if err == nil || !strings.Contains(err.Error(), "astro login foo.example.com") || !strings.Contains(err.Error(), "workspace ws-given") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -260,7 +260,7 @@ func TestWorkspaceReadsTheDomainsLogin(t *testing.T) {
 	if ws, _ := workspaceOf("astronomer.io"); ws != "ws-prod" {
 		t.Fatalf("Workspace = %q, want the astronomer.io login's", ws)
 	}
-	if ws, _ := workspaceOf("astronomer-stage.io"); ws != "" {
+	if ws, _ := workspaceOf("bar.example.com"); ws != "" {
 		t.Fatalf("Workspace = %q for a host with no login", ws)
 	}
 }

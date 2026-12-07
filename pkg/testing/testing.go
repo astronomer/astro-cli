@@ -81,7 +81,7 @@ disable_env_objects: false
 	case CloudPerfPlatform:
 		testConfig = fmt.Sprintf(testConfig, "astronomer-perf.io", strings.Replace("astronomer-perf.io", ".", "_", -1), "astronomer-perf.io")
 	case SoftwarePlatform:
-		testConfig = fmt.Sprintf(testConfig, "astronomer_dev.com", strings.Replace("astronomer_dev.com", ".", "_", -1), "astronomer_dev.com")
+		testConfig = fmt.Sprintf(testConfig, "apc.example.net", strings.Replace("apc.example.net", ".", "_", -1), "apc.example.net")
 	case LocalPlatform:
 		testConfig = fmt.Sprintf(testConfig, "localhost", "localhost", "localhost")
 	case Initial:

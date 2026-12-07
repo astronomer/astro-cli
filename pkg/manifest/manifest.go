@@ -230,7 +230,7 @@ type Astro struct {
 	// folded into each Link.Workspace; kept here for display.
 	Workspace string
 	// Domain is [tool.astro] domain, the Astro host Workspace and the
-	// astro-auth links live on (astronomer.io, astronomer-dev.io, ...). Empty
+	// astro-auth links live on. Empty
 	// if unset; read it through WorkspaceDomain, which applies the default, or
 	// LoginDomain, which does not. It names the login a `source = "workspace"` value is read with and
 	// an astro-auth deployment link proves itself with — see
@@ -1144,7 +1144,7 @@ var domainHost = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9
 // CheckDomain is nil when d names a host and nothing else: a domain as
 // `astro login` takes it, an Astro Private Cloud base domain, a manifest's
 // domain. It is read as NormalizeAPCDomain reads it, so a copied URL
-// ("https://cloud.astronomer-dev.io/") and any case pass.
+// ("https://cloud.astronomer.io/") and any case pass.
 //
 // A domain is spliced into the API's URL as its host (houston.<domain>,
 // api.<domain>), so anything else in it moves the requests, and the token on
@@ -1160,7 +1160,7 @@ func CheckDomain(d string) error {
 
 // NormalizeDomain reduces an Astro host as someone might write it — a copied
 // URL, the cloud UI's host, mixed case — to the form `astro login` stores its
-// login under: "https://cloud.astronomer-dev.io/" is "astronomer-dev.io". A
+// login under: "https://cloud.astronomer.io/" is "astronomer.io". A
 // domain written any other way names no stored login, and the fix the error
 // suggests would store the next login under a different key again.
 func NormalizeDomain(d string) string {

@@ -43,7 +43,7 @@ func (s *CmdSuite) TestAuthTokenHasForce() {
 func (s *CmdSuite) TestLogin() {
 	buf := new(bytes.Buffer)
 	cloudDomain := "astronomer.io"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	cloudLogin = func(domain, token string, astroV1Client astrov1.APIClient, out io.Writer, shouldDisplayLoginLink, signup, force bool) error {
 		s.Equal(cloudDomain, domain)
@@ -253,7 +253,7 @@ func (s *CmdSuite) TestLoginTokenAndOAuthConflict() {
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.T().Cleanup(func() { token, oAuth = "", false })
 
-	_, err := executeCommand("login", "astronomer_dev.com", "--token-login", "ci-token", "--oauth")
+	_, err := executeCommand("login", "apc.example.net", "--token-login", "ci-token", "--oauth")
 	s.ErrorContains(err, "[token-login oauth]")
 }
 
@@ -272,7 +272,7 @@ func (s *CmdSuite) TestLoginPassesTheTokenToAPC() {
 	token = "ci-token"
 
 	testUtil.InitTestConfig(testUtil.Initial)
-	s.NoError(login([]string{"astronomer_dev.com"}, nil, new(bytes.Buffer)))
+	s.NoError(login([]string{"apc.example.net"}, nil, new(bytes.Buffer)))
 	testUtil.InitTestConfig(testUtil.SoftwarePlatform)
 	s.NoError(login([]string{}, nil, new(bytes.Buffer)))
 	s.Equal([]string{"ci-token", "ci-token"}, got)
@@ -295,7 +295,7 @@ func (s *CmdSuite) TestLoginEmailVerificationPending() {
 
 func (s *CmdSuite) TestLogout() {
 	localDomain := "localhost"
-	apcDomain := "astronomer_dev.com"
+	apcDomain := "apc.example.net"
 
 	origCloudLogout, origAPCLogout := cloudLogout, apcLogout
 	defer func() { cloudLogout, apcLogout = origCloudLogout, origAPCLogout }()
