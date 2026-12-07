@@ -904,3 +904,52 @@ func TestRun_CarriesBuildSecretsEvenWithoutADockerfile(t *testing.T) {
 	require.NoError(t, err, "an ambient BUILD_SECRET_INPUT must not fail a deploy that asked for nothing")
 	assert.Equal(t, 1, d.imgDeploys)
 }
+
+// A deploy that needs a named Dag bundle and names none offers only the links
+// that set dag-bundle, and no unlinked Deployment, so nothing is asked that
+// would only be refused. With none to offer it is refused before asking, and
+// a named link with none after it is settled, each with the caller's hint.
+func TestResolveTarget_NeedDagBundleOffersOnlyBundledLinks(t *testing.T) {
+	links := map[string]manifest.Link{
+		"prod": {Target: "astro", Workspace: "ws-1", Deployment: "dep-prod", DagBundle: "nightly"},
+		"dev":  {Target: "astro", Workspace: "ws-1", Deployment: "dep-dev", Default: true},
+	}
+	const hint = "pass --name <bundle>"
+	req := Request{Interactive: true, DagsOnly: true, NeedDagBundle: true, NoDagBundleHint: hint, Manifest: manifestWith(links), ContextWorkspace: "ws-1"}
+
+	d := &stubDeployer{answer: "prod"}
+	d.listed = []Deployment{{ID: "dep-new", Name: "New"}}
+	target, err := resolveTarget(req, d)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"prod"}, choiceNames(d.offered))
+	assert.Equal(t, "prod", target.LinkName)
+	assert.Zero(t, d.listCalls, "no unlinked Deployment is offered")
+
+	// A flag naming the bundle lifts the restriction: any link will do.
+	named := req
+	named.DagBundle = "weekly"
+	d = &stubDeployer{answer: "dev"}
+	_, err = resolveTarget(named, d)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"dev", "prod"}, choiceNames(d.offered))
+
+	// No link sets one: refused, and nothing is asked.
+	none := req
+	none.Manifest = manifestWith(map[string]manifest.Link{"dev": links["dev"]})
+	d = &stubDeployer{answer: "dev"}
+	_, err = resolveTarget(none, d)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "none of which sets dag-bundle")
+	assert.Contains(t, err.Error(), hint)
+	assert.Zero(t, d.asked)
+
+	// A link named on the command line with none: refused once settled.
+	f := &fakeDeployer{}
+	dev := req
+	dev.LinkName = "dev"
+	_, err = Run(dev, f)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "link dev, which sets no dag-bundle")
+	assert.Contains(t, err.Error(), hint)
+	assert.Zero(t, f.deploys)
+}

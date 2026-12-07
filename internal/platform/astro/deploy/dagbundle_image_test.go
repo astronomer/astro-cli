@@ -24,7 +24,7 @@ func TestCheckDeploymentRefusesABadDagBundle(t *testing.T) {
 		bundles []astrov1alpha1.DeploymentBundle
 		want    string
 	}{
-		"dag deploys off": {false, []astrov1alpha1.DeploymentBundle{good}, "--dag-bundle ships the Dags to a named Dag bundle, but Deployment test-deployment-id has Dag deploys off"},
+		"dag deploys off": {false, []astrov1alpha1.DeploymentBundle{good}, "a named Dag bundle needs Dag deploys, but Deployment test-deployment-id has them off"},
 		"missing bundle":  {true, nil, `no Dag bundle named "nightly"`},
 	} {
 		t.Run(name, func(t *testing.T) {

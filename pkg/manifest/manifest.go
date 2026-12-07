@@ -370,10 +370,11 @@ type Link struct {
 	// one kind with remote agents to pull it.
 	ClientRegistry string
 	// DagBundle is the named Dag bundle on this link's Deployment that
-	// `astro deploy` ships the project's Dags to, instead of the Deployment's
-	// default bundle. Set on astro links only, the one kind of Deployment with
-	// Dag bundles. A bundle belongs to one Deployment, so there is no
-	// project-wide value to inherit. `astro deploy --dag-bundle` overrides it
+	// `astro bundle deploy` and `astro deploy` ship the project's Dags to,
+	// instead of the Deployment's default bundle. Set on astro links only, the
+	// one kind of Deployment with Dag bundles. A bundle belongs to one
+	// Deployment, so there is no project-wide value to inherit.
+	// `astro deploy --dag-bundle` and `astro bundle deploy --name` override it
 	// for one run.
 	DagBundle string
 	// Default marks the link a command falls through to when nothing else

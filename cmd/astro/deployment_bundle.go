@@ -22,7 +22,7 @@ func newDeploymentBundleRootCmd(out io.Writer) *cobra.Command {
 		Aliases: []string{"bundles"},
 		Hidden:  true,
 		Short:   "Manage the Dag and non-Dag bundles on an Astro Deployment",
-		Long:    "Manage the bundles registered on an Astro Deployment. Dag bundles carry Dags, which astro deploy --dag-bundle ships to one. Non-Dag bundles mount other content (e.g. dbt projects) at a path, and 'astro bundle deploy' deploys them. This is the old spelling of astro bundle.",
+		Long:    "Manage the bundles registered on an Astro Deployment. Dag bundles carry Dags, which 'astro bundle deploy --name' and 'astro deploy --dag-bundle' ship to one. Non-Dag bundles mount other content (e.g. dbt projects) at a path, and 'astro bundle deploy PATH' deploys them. This is the old spelling of astro bundle.",
 	}
 	cmd.SetOut(out)
 	cliout.AddOutputFlag(cmd, &bundleOutput)

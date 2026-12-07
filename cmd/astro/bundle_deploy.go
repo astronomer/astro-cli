@@ -22,6 +22,7 @@ import (
 	astrodeploy "github.com/astronomer/astro-cli/internal/platform/astro/deploy"
 	"github.com/astronomer/astro-cli/internal/platform/astro/deployment"
 	"github.com/astronomer/astro-cli/pkg/input"
+	"github.com/astronomer/astro-cli/pkg/manifest"
 	"github.com/astronomer/astro-cli/pkg/util"
 )
 
@@ -38,16 +39,23 @@ var waitForBundle = astrodeploy.WaitForBundle
 
 // deployBundleOptions are astro bundle deploy's flags.
 type deployBundleOptions struct {
+	// A Dag bundle's: the project's Dags go to the Dag bundle called name.
+	name          string
+	noDagsBaseDir bool
+
+	// A non-Dag bundle's (nonDagBundleFlags).
 	mountPath   string
 	bundleType  string
+	delete      bool
+	cosmosBoost bool
+	gitMetadata bool
+
+	// Both kinds'.
 	deployment  string
 	workspace   string
 	description string
 	wait        bool
 	waitTime    time.Duration
-	delete      bool
-	cosmosBoost bool
-	gitMetadata bool
 	output      cliout.Format
 }
 
@@ -56,17 +64,20 @@ func newBundleDeployCmd() *cobra.Command {
 	types := strings.Join(astrodeploy.BundleTypeNames(), ", ")
 	cmd := cliout.Args(&cobra.Command{
 		Use:   "deploy",
-		Short: "Deploy a non-Dag bundle (for example a dbt project) to a Deployment",
-		Long: "Deploy a non-Dag bundle (for example a dbt project) to a Deployment on Astro. " +
-			"The bundle is a directory of its own, outside any Astro project: PATH, or the current directory. " +
-			"It is uploaded as it is and mounted at --mount-path in Airflow, for your Dags to read; it carries no Dags. " +
-			"With --delete it removes the bundle mounted at that path instead.\n\n" +
+		Short: "Deploy a Dag bundle (this project's Dags) or a non-Dag bundle (such as a dbt project)",
+		Long: "Deploy a bundle to a Deployment on Astro. It ships one of two kinds.\n\n" +
+			"A Dag bundle: with --name, this project's Dags go to the Dag bundle of that name, instead of the Deployment's default one. " +
+			"Run it from the root of a project with a pyproject.toml. Only the Dags ship, no image; the bundle must already exist (astro bundle create --name), and the Deployment needs Airflow 3 and Dag deploys. " +
+			"Without --name, the dag-bundle of the link deployed to (under [tool.astro.deployments] in pyproject.toml) names the bundle. " +
+			"With -o json it publishes astro deploy's result.\n\n" +
+			"A non-Dag bundle: a directory of its own, outside any Astro project, PATH or the current directory, uploaded as it is and mounted at --mount-path in Airflow for your Dags to read. It carries no Dags. " +
+			"With --delete it removes the bundle mounted at that path instead. " +
 			"A bundle's type decides its defaults. With no --type, the type is the first one PATH looks like (" + types + "), else none. " +
 			"A dbt project (a directory holding dbt_project.yml) mounts at " + astrodeploy.DbtDefaultMountPathPrefix + "<project name> unless --mount-path says otherwise. " +
 			"Any other --type is recorded as a label, with no defaults, so it needs --mount-path. " +
 			"With --delete and no bundle at PATH, a mount path below a type's default directory says the type.\n\n" +
-			"--deployment takes a link name of the project in the current directory, a Deployment id, or the name of a Deployment in the Workspace. " +
-			"This deploys the bundle's files; astro deploy deploys the project and its Dags. " +
+			"--deployment takes a link name of the project in the current directory or a Deployment id, and, for a non-Dag bundle, the name of a Deployment in the Workspace. " +
+			"astro deploy deploys the project, its image and its Dags. " +
 			"To list or change the bundles a Deployment has registered, use astro bundle list, update and delete.",
 		// A bundle is deployed from a directory outside any project, so it
 		// resolves the project and login itself (bundleTarget), as astro deploy
@@ -78,7 +89,13 @@ func newBundleDeployCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDeployBundle(cmd, args, o)
 		},
-		Example: `  # Deploy the dbt project in the current directory, picking the Deployment from a list
+		Example: `  # Deploy this project's Dags to the Dag bundle named nightly
+  astro bundle deploy --name nightly --deployment <DEPLOYMENT_ID>
+
+  # Deploy them to the dag-bundle that the prod link sets in pyproject.toml
+  astro bundle deploy --deployment prod
+
+  # Deploy the dbt project in the current directory, picking the Deployment from a list
   astro bundle deploy
 
   # Deploy a dbt project elsewhere to a given Deployment
@@ -98,9 +115,12 @@ func newBundleDeployCmd() *cobra.Command {
   astro bundle deploy --delete --deployment <DEPLOYMENT_ID>`,
 	}, cliout.Optional("PATH"))
 	f := cmd.Flags()
+	f.StringVarP(&o.name, "name", "n", "", "Name of the Dag bundle to deploy this project's Dags to, run from the project's root. Default: the dag-bundle of the link deployed to, in pyproject.toml. Not valid with PATH or a non-Dag bundle's flags")
+	utils.RefuseEmpty(f.Lookup("name"))
+	f.BoolVar(&o.noDagsBaseDir, "no-dags-base-dir", false, "Exclude the dags directory prefix from a Dag bundle. Use where sys.path includes the bundle root")
 	f.StringVar(&o.mountPath, "mount-path", "", "Path the bundle is mounted at in Airflow, for reference by Dags. Default: the type's, "+astrodeploy.DbtDefaultMountPathPrefix+"<project name> for a dbt project")
 	f.StringVar(&o.bundleType, "type", "", "Type of the bundle: "+types+", or any other label, which has no defaults. Default: detected from PATH, else none")
-	f.StringVarP(&o.deployment, "deployment", "d", "", "Deployment to deploy to: a link name from the project here, a Deployment id, or a Deployment name")
+	f.StringVarP(&o.deployment, "deployment", "d", "", "Deployment to deploy to: a link name from the project here, a Deployment id, or, for a non-Dag bundle, a Deployment name")
 	f.StringVar(&o.workspace, "workspace", "", "Workspace a Deployment name is looked up in, and whose Deployments are offered when no --deployment is given")
 	f.StringVar(&o.description, "description", "", "Description to store on the deploy")
 	f.BoolVar(&o.wait, "wait", false, "Wait for the Deployment to become healthy before ending the command")
@@ -113,6 +133,18 @@ func newBundleDeployCmd() *cobra.Command {
 }
 
 func runDeployBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) error {
+	if cmd.Flags().Changed("wait-time") && !o.wait {
+		return cliout.Usage(errors.New("cannot use --wait-time with --wait=false"))
+	}
+	dagBundle, err := shipsDagBundle(cmd, args, o)
+	if err != nil {
+		return err
+	}
+	// A Dag bundle is the project's Dags-only deploy, which writes its own
+	// output, so it runs before stray stdout is moved.
+	if dagBundle {
+		return deployToDagBundle(cmd, o)
+	}
 	format := o.output
 	// The result goes where stdout is now. What the platform code prints on
 	// the way (the git note, the archive's) is output text mode has always
@@ -120,9 +152,6 @@ func runDeployBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) 
 	out := cmd.OutOrStdout()
 	defer strayStdoutToStderr(format)()
 
-	if cmd.Flags().Changed("wait-time") && !o.wait {
-		return cliout.Usage(errors.New("cannot use --wait-time with --wait=false"))
-	}
 	path := config.WorkingPath
 	if len(args) > 0 {
 		path = args[0]
@@ -131,6 +160,100 @@ func runDeployBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) 
 		return deleteBundle(cmd, out, path, o)
 	}
 	return deployBundle(cmd, out, path, o)
+}
+
+// nonDagBundleFlags are the flags only a non-Dag bundle reads.
+var nonDagBundleFlags = []string{"mount-path", "type", "delete", "cosmos-boost", "git-metadata"}
+
+// shipsDagBundle decides which kind of bundle the run deploys: a Dag bundle
+// (true), the project's Dags, or a non-Dag bundle (false), a directory of its
+// own.
+//
+// --name is a Dag bundle, and refuses PATH and every non-Dag bundle's flag,
+// as astro bundle create refuses --name with --mount-path. Without it, a run
+// at a pyproject.toml project's root with no PATH and none of those flags is
+// a Dag bundle too, named by the link's dag-bundle: a non-Dag bundle there
+// would be refused as inside a project anyway. Everything else is a non-Dag
+// bundle, which --no-dags-base-dir does not apply to.
+func shipsDagBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) (bool, error) {
+	var nonDag []string
+	if len(args) > 0 {
+		nonDag = append(nonDag, "PATH")
+	}
+	for _, name := range nonDagBundleFlags {
+		if cmd.Flags().Changed(name) {
+			nonDag = append(nonDag, "--"+name)
+		}
+	}
+	if o.name != "" {
+		// These two have a Dag bundle's counterpart in the project, so the
+		// refusal says where, rather than that they mean nothing here.
+		for _, name := range []string{"git-metadata", "cosmos-boost"} {
+			if len(nonDag) == 1 && nonDag[0] == "--"+name {
+				return false, cliout.UsageNoHelp(fmt.Errorf("cannot use --%[1]s with --name: a Dag bundle deploys the project's Dags, which follow %[1]s under [tool.astro.deploy] in pyproject.toml, as astro deploy's do", name))
+			}
+		}
+		if len(nonDag) > 0 {
+			return false, cliout.Usage(fmt.Errorf("cannot use --name with %s: --name deploys this project's Dags to a Dag bundle, and PATH and those flags deploy a non-Dag bundle", strings.Join(nonDag, " or ")))
+		}
+		return true, nil
+	}
+	if len(nonDag) == 0 {
+		where := utils.Locate(config.WorkingPath)
+		if where.AtRoot(config.WorkingPath) {
+			if m := where.Loaded(config.WorkingPath); m != nil && !anyLinkSetsDagBundle(m) {
+				return false, cliout.UsageNoHelp(errors.New("this is an Astro project, so astro bundle deploy here deploys its Dags to a named Dag bundle: pass --name <bundle>, or set dag-bundle on a link under [tool.astro.deployments] in pyproject.toml. " +
+					"To deploy the whole project, run astro deploy. To deploy a non-Dag bundle, pass its directory, outside the project, as PATH"))
+			}
+			return true, nil
+		}
+	}
+	if cmd.Flags().Changed("no-dags-base-dir") {
+		return false, cliout.Usage(errors.New("cannot use --no-dags-base-dir with a non-Dag bundle: it lays out the Dags a Dag bundle (--name) ships"))
+	}
+	return false, nil
+}
+
+// anyLinkSetsDagBundle reports whether a link in m names a dag-bundle.
+func anyLinkSetsDagBundle(m *manifest.Manifest) bool {
+	for name := range m.Astro.Deployments {
+		if m.Astro.Deployments[name].DagBundle != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// deployToDagBundle ships the project's Dags, and only its Dags, to the Dag
+// bundle --name names, else to the deployed link's dag-bundle: the deploy
+// astro deploy --dags makes, refused when it would reach the default bundle.
+func deployToDagBundle(cmd *cobra.Command, o *deployBundleOptions) error {
+	where := utils.Locate(config.WorkingPath)
+	if !where.AtRoot(config.WorkingPath) {
+		return utils.NoDeployableProject(where)
+	}
+	// A Dag bundle's target is resolved as astro deploy's is, by link or id;
+	// the name lookup is a non-Dag bundle's alone (bundleTarget). A manifest
+	// that did not load is deployManifest's to report.
+	if d := o.deployment; d != "" && !util.IsCUID(d) {
+		if m := where.Loaded(config.WorkingPath); m != nil && !hasLink(m, d) {
+			return cliout.UsageNoHelp(fmt.Errorf("--deployment %s is not a link of this project or a Deployment id, which is what a Dag bundle deploy takes. Only a non-Dag bundle is looked up by Deployment name", d))
+		}
+	}
+	return deployManifest(cmd, nil, &where, &manifestDeployOptions{
+		deployment:    o.deployment,
+		workspace:     o.workspace,
+		output:        string(o.output),
+		description:   o.description,
+		dagsOnly:      true,
+		dagBundle:     o.name,
+		needDagBundle: true,
+		noDagBundleHint: "pass --name <bundle>, or set dag-bundle on the link under [tool.astro.deployments] in pyproject.toml. " +
+			"To deploy the Dags to the Deployment's default bundle, run astro deploy --dags",
+		noDagsBaseDir: o.noDagsBaseDir,
+		wait:          o.wait,
+		waitTime:      o.waitTime,
+	})
 }
 
 // deployBundle uploads the bundle at path.
@@ -148,7 +271,7 @@ func deployBundle(cmd *cobra.Command, out io.Writer, path string, o *deployBundl
 	// The walk every deploy decides by: a pyproject.toml project or a 1.x one
 	// at or above the bundle path.
 	if !utils.Locate(path).None() {
-		return fmt.Errorf("bundle path %s is within an Astro project: a non-Dag bundle is a directory of its own. To deploy the project, run astro deploy", path)
+		return fmt.Errorf("bundle path %s is within an Astro project: a non-Dag bundle is a directory of its own. To deploy the project, run astro deploy; to deploy its Dags to a Dag bundle, run astro bundle deploy --name <bundle> from the project's root", path)
 	}
 	b, err := resolveBundle(cmd, path, o)
 	if err != nil {

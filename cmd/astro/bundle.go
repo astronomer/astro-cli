@@ -36,7 +36,7 @@ func newBundleRootCmd(out io.Writer) *cobra.Command {
 		Use:     "bundle",
 		Aliases: []string{"bundles"},
 		Short:   "Deploy and manage Dag and non-Dag bundles and their versions",
-		Long:    "Manage the bundles registered on an Astro Deployment and their versions. Dag bundles carry Dags, which astro deploy --dag-bundle ships to one. Non-Dag bundles mount other content (e.g. dbt projects) at a path, and 'astro bundle deploy' deploys them.",
+		Long:    "Manage the bundles registered on an Astro Deployment and their versions. Dag bundles carry Dags, which 'astro bundle deploy --name' and 'astro deploy --dag-bundle' ship to one. Non-Dag bundles mount other content (e.g. dbt projects) at a path, and 'astro bundle deploy PATH' deploys them.",
 	}
 	cmd.PersistentPreRunE = followProjectPreRun(cmd)
 	cmd.SetOut(out)
