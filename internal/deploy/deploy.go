@@ -96,11 +96,12 @@ type Request struct {
 	WaitTime time.Duration
 	// NoDagsBaseDir drops the dags/ prefix from the bundle (Airflow 3 layouts).
 	NoDagsBaseDir bool
-	// DagBundle is astro bundle deploy --name: the named Dag bundle the
-	// deploy ships the project's Dags to, instead of the Deployment's default
-	// one. "" falls to the resolved link's dag-bundle (manifest.Link.DagBundle),
-	// then to the default bundle. It applies only to a deploy that ships Dags,
-	// which a bundle deploy always is.
+	// DagBundle is --dag-bundle, or astro bundle deploy --name: the named Dag
+	// bundle the deploy ships the project's Dags to, instead of the
+	// Deployment's default one. "" falls to the resolved link's dag-bundle
+	// (manifest.Link.DagBundle), then to the default bundle. It applies only to
+	// a deploy that ships Dags: --image and an image deployed with no project
+	// ship none, and cmd refuses the flag there.
 	DagBundle string
 	// NeedDagBundle refuses a deploy whose Dags would go to the Deployment's
 	// default bundle: astro bundle deploy ships to a named Dag bundle, so one
@@ -256,7 +257,7 @@ type DagDeploy struct {
 	CosmosBoost bool
 	// DagBundle is the named Dag bundle to ship the Dags to, "" for the
 	// Deployment's default one. DagBundleLink is the manifest link it came
-	// from, "" when --name named it, so a refusal can say where the
+	// from, "" when a flag named it, so a refusal can say where the
 	// name was set.
 	DagBundle     string
 	DagBundleLink string
@@ -514,12 +515,12 @@ func deploySettings(m *manifest.Manifest) manifest.Deploy {
 }
 
 // dagBundleFor is the named Dag bundle a deploy to target ships its Dags to:
-// --name, else the dag-bundle of the link the deploy resolved to, else
+// the flag (--dag-bundle, --name), else the dag-bundle of the link the deploy resolved to, else
 // "" for the Deployment's default bundle. A deploy that ships no Dags has no
 // bundle, whatever a link says: --image leaves the running Dags alone, so
 // the setting that applies to the Dags has nothing to apply to.
 //
-// link is the link the name came from, "" when --name gave it.
+// link is the link the name came from, "" when a flag gave it.
 func dagBundleFor(req Request, target Target) (bundle, link string) {
 	if req.Image || req.ImageAlone {
 		return "", ""

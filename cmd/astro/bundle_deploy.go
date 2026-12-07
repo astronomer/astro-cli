@@ -143,7 +143,7 @@ func runDeployBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) 
 	// A Dag bundle is the project's Dags-only deploy, which writes its own
 	// output, so it runs before stray stdout is moved.
 	if dagBundle {
-		return deployDagBundle(cmd, o)
+		return deployToDagBundle(cmd, o)
 	}
 	format := o.output
 	// The result goes where stdout is now. What the platform code prints on
@@ -217,10 +217,10 @@ func anyLinkSetsDagBundle(m *manifest.Manifest) bool {
 	return false
 }
 
-// deployDagBundle ships the project's Dags, and only its Dags, to the Dag
+// deployToDagBundle ships the project's Dags, and only its Dags, to the Dag
 // bundle --name names, else to the deployed link's dag-bundle: the deploy
 // astro deploy --dags makes, refused when it would reach the default bundle.
-func deployDagBundle(cmd *cobra.Command, o *deployBundleOptions) error {
+func deployToDagBundle(cmd *cobra.Command, o *deployBundleOptions) error {
 	where := utils.Locate(config.WorkingPath)
 	if !where.AtRoot(config.WorkingPath) {
 		return utils.NoDeployableProject(where)

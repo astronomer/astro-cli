@@ -374,7 +374,8 @@ type Link struct {
 	// instead of the Deployment's default bundle. Set on astro links only, the
 	// one kind of Deployment with Dag bundles. A bundle belongs to one
 	// Deployment, so there is no project-wide value to inherit.
-	// `astro bundle deploy --name` overrides it for one run.
+	// `astro deploy --dag-bundle` and `astro bundle deploy --name` override it
+	// for one run.
 	DagBundle string
 	// Default marks the link a command falls through to when nothing else
 	// picked one: the last layer of the query commands' resolution rule, and

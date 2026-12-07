@@ -46,6 +46,7 @@ var (
 	image              bool
 	imageName          string
 	deployDescription  string
+	deployDagBundle    string
 	noDagsBaseDir      bool
 	manifestDeployment string
 	manifestWorkspace  string
@@ -59,7 +60,10 @@ var (
   # Deploy only the Dags
   astro deploy <DEPLOYMENT_ID> --dags
 
-  # Deploy only the Dags, to a named Dag bundle on the Deployment
+  # Deploy the image and the Dags, with the Dags going to a named Dag bundle
+  astro deploy <DEPLOYMENT_ID> --dag-bundle <BUNDLE_NAME>
+
+  # Deploy only the Dags, to a named Dag bundle
   astro bundle deploy --name <BUNDLE_NAME> --deployment <DEPLOYMENT_ID>
 
   # Deploy an image built on this machine, from any directory
@@ -112,16 +116,20 @@ func NewDeployCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&deployOutput, "output", "o", string(cliout.FormatText), "Output format: text or json")
 	cmd.Flags().StringVar(&deployDescription, "description", "", "Add a description for more context on this deploy")
 	utils.AddBuildSecretFlag(cmd.Flags(), &buildSecrets)
-	// A named Dag bundle is shipped to by astro bundle deploy --name, the one
-	// command that ships a bundle; 1.x's --dag-bundle-name here is a tombstone
-	// pointing there (cmd/removed_flags.go). A link's dag-bundle still steers
-	// this deploy's Dags.
+	// A named Dag bundle is a Dag-side choice, like --dags, so it sits in that
+	// help section. It is spelled as the link's key in pyproject.toml
+	// (dag-bundle), which it overrides for one run. --dag-bundle-name is 1.x's
+	// spelling. astro bundle deploy --name ships the Dags alone to one.
+	cmd.Flags().StringVar(&deployDagBundle, "dag-bundle", "", "Ship the Dags to this named Dag bundle on the Deployment instead of its default bundle. The bundle must already exist and be one deploys write (astro bundle create --name). Needs Airflow 3 and Dag deploys; not valid with --image. Default: the link's dag-bundle in pyproject.toml, else the default bundle")
+	utils.RefuseEmpty(cmd.Flags().Lookup("dag-bundle"))
+	utils.AddAlias(cmd.Flags(), "dag-bundle-name", "dag-bundle")
 
 	annotateDeployFlag(cmd, "image", deployGroupImage)
 	annotateDeployFlag(cmd, imageNameFlag, deployGroupImage)
 	annotateDeployFlag(cmd, "build-secret", deployGroupImage)
 	annotateDeployFlag(cmd, "dags", deployGroupDAG)
 	annotateDeployFlag(cmd, "no-dags-base-dir", deployGroupDAG)
+	annotateDeployFlag(cmd, "dag-bundle", deployGroupDAG)
 	orderDeployFlagGroups(cmd)
 	applyPreferredFlagsIn(cmd)
 	return cmd
@@ -195,6 +203,7 @@ func deployFlagOptions() manifestDeployOptions {
 		dagsOnly:      dags,
 		imageOnly:     image,
 		imageName:     imageName,
+		dagBundle:     deployDagBundle,
 		noDagsBaseDir: noDagsBaseDir,
 		wait:          waitForDeploy,
 		waitTime:      waitTime,
@@ -214,6 +223,16 @@ func deployFlagOptions() manifestDeployOptions {
 func refuseFlagCombinations(cmd *cobra.Command, inProject bool, o *manifestDeployOptions) error {
 	if cmd.Flags().Changed("wait-time") && !o.wait {
 		return cliout.Usage(errors.New("cannot use --wait-time with --wait=false"))
+	}
+	// The flag's name, not o.dagBundle: astro bundle deploy --name ships Dags
+	// only and never reaches these.
+	if cmd.Flags().Changed("dag-bundle") {
+		switch {
+		case o.imageOnly:
+			return cliout.Usage(errors.New("cannot use --dag-bundle with --image: an image-only deploy ships no Dags, so there is no bundle to ship them to"))
+		case o.imageName != "" && !inProject:
+			return cliout.Usage(errors.New("cannot use --dag-bundle with --image-name outside a pyproject.toml project: the image ships alone, with no Dags"))
+		}
 	}
 	if cmd.Flags().Changed("no-dags-base-dir") {
 		switch {

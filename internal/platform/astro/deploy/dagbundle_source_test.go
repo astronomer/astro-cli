@@ -36,8 +36,8 @@ func TestCheckDagBundleNamesWhereTheNameWasSet(t *testing.T) {
 		contains []string
 		excludes []string
 	}{
-		"dag deploys off, from the flag": {false, nil, "", []string{"astro bundle deploy --name ships the Dags"}, []string{"pyproject.toml"}},
-		"dag deploys off, from the link": {false, nil, "prod", []string{"pyproject.toml sets " + key, "Remove the key, or enable Dag deploys"}, []string{"--name ships"}},
+		"dag deploys off, from the flag": {false, nil, "", []string{"a named Dag bundle needs Dag deploys"}, []string{"pyproject.toml"}},
+		"dag deploys off, from the link": {false, nil, "prod", []string{"pyproject.toml sets " + key, "Remove the key, or enable Dag deploys"}, []string{"a named Dag bundle needs"}},
 		"no such bundle, from the flag":  {true, nil, "", []string{`no Dag bundle named "nightly"`}, []string{"pyproject.toml"}},
 		"no such bundle, from the link":  {true, nil, "prod", []string{`no Dag bundle named "nightly"`, "the bundle comes from " + key, "remove the key"}, nil},
 		"a file bundle, from the flag":   {true, []astrov1alpha1.DeploymentBundle{bundleOn("b", "nightly", true, file)}, "", []string{"is a file bundle"}, []string{"pyproject.toml"}},

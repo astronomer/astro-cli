@@ -65,12 +65,6 @@ const (
 	errDeployNonDagsMountPathRemoved  = "use astro bundle deploy --mount-path"
 	errDeployNonDagsLocalPathRemoved  = "pass the bundle's directory as the argument, astro bundle deploy <PATH>"
 	errDeployNonDagsBundleTypeRemoved = "use astro bundle deploy --type, which detects a dbt project by itself"
-	// astro bundle deploy ships both kinds of bundle, so a named Dag bundle
-	// moved there from astro deploy. A link's dag-bundle still steers astro
-	// deploy, the way to ship the image with Dags to a named bundle.
-	errDeployDagBundleNameRemoved = "use astro bundle deploy --name <bundle> --deployment <Deployment id or link name>, " +
-		"which deploys this project's Dags to that Dag bundle. To deploy the image too, set dag-bundle on the Deployment's link " +
-		"under [tool.astro.deployments] in pyproject.toml, which astro deploy reads"
 	// 1.x kept --build-secrets, hidden and deprecated, as an alias of the
 	// repeatable --build-secret that replaced it.
 	errBuildSecretsRemoved = "use --build-secret, once for each secret" //nolint:gosec // message text naming a flag, not a credential
@@ -247,7 +241,6 @@ var removedFlags = []removedFlag{
 	{name: "non-dags-mount-path", under: []string{"deploy"}, reason: says(errDeployNonDagsMountPathRemoved)},
 	{name: "non-dags-local-path", under: []string{"deploy"}, reason: says(errDeployNonDagsLocalPathRemoved)},
 	{name: "non-dags-bundle-type", under: []string{"deploy"}, reason: says(errDeployNonDagsBundleTypeRemoved)},
-	{name: "dag-bundle-name", under: []string{"deploy"}, reason: says(errDeployDagBundleNameRemoved)},
 	{name: "build-secrets", needs: has("build-secret"), reason: says(errBuildSecretsRemoved)},
 	// -w was --wait on astro deploy and on astro dbt deploy, which astro
 	// bundle deploy replaced, so -w is not --workspace on either: an old
