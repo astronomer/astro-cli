@@ -50,7 +50,7 @@ func FormatDomain(domain string) string {
 }
 
 // PRPreviewOfAPIHost returns the PR preview, such as pr12345, that an API host
-// such as pr12345.api.astronomer-dev.io belongs to.
+// such as pr12345.api.<domain> belongs to.
 func PRPreviewOfAPIHost(host string) (string, bool) {
 	m := prPreviewAPIHost.FindStringSubmatch(host)
 	if m == nil {

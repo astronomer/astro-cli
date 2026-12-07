@@ -165,7 +165,7 @@ func currentContextWorkspace(t *testing.T) string {
 func TestWorkspaceTextIsUnchanged(t *testing.T) {
 	defer input.ForceTerminalWriters()() // pins the layout a person reads; the piped form has its own test
 	const contextTable = " CLUSTER                             WORKSPACE                           \n" +
-		" astronomer_dev.com                  ckbv8pwbq00wk0760us7ktcgd           \n"
+		" apc.example.net                     ckbv8pwbq00wk0760us7ktcgd           \n"
 	for _, tc := range []struct {
 		name  string
 		setup func(*mocks.ClientInterface)

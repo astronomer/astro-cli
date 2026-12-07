@@ -760,7 +760,7 @@ name = "p"
 dependencies = ["apache-airflow==3.1.*"]
 
 [tool.astro]
-domain = "astronomer-dev.io"
+domain = "foo.example.com"
 `,
 		wantKeys: []string{"tool.astro.domain"},
 	},
@@ -790,7 +790,7 @@ name = "p"
 dependencies = ["apache-airflow==3.1.*"]
 
 [tool.astro]
-domain = "astronomer-dev.io"
+domain = "foo.example.com"
 
 [tool.astro.deployments.staging]
 url = "https://airflow.example.com"
@@ -1239,7 +1239,7 @@ workspace = "ws-abc"
 
 [tool.astro.deployments.dev]
 deployment = "dep-xyz"
-domain = "astronomer-dev.io"
+domain = "foo.example.com"
 `,
 		wantKeys: []string{"tool.astro.deployments.dev.domain"},
 	},

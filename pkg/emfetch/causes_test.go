@@ -11,18 +11,18 @@ import (
 // written out rather than built, so a reworded template fails here instead of
 // agreeing with itself.
 func TestCauseText(t *testing.T) {
-	const domain, workspace = "astronomer-dev.io", "cmws123"
+	const domain, workspace = "foo.example.com", "cmws123"
 	cases := []struct {
 		cause Cause
 		want  string
 	}{
-		{CauseNotLoggedIn, "not logged in to astronomer-dev.io. Log in with astro login astronomer-dev.io"},
-		{CauseSessionExpired, "your astronomer-dev.io session expired. Log in again with astro login astronomer-dev.io"},
-		{CauseNoAccess, "you don't have access to this Workspace on astronomer-dev.io. Check your current Organization (astro organization switch), or ask an Organization admin"},
-		{CauseNotFound, "Workspace cmws123 was not found on astronomer-dev.io. Check the workspace and domain keys in pyproject.toml, and your current Organization"},
+		{CauseNotLoggedIn, "not logged in to foo.example.com. Log in with astro login foo.example.com"},
+		{CauseSessionExpired, "your foo.example.com session expired. Log in again with astro login foo.example.com"},
+		{CauseNoAccess, "you don't have access to this Workspace on foo.example.com. Check your current Organization (astro organization switch), or ask an Organization admin"},
+		{CauseNotFound, "Workspace cmws123 was not found on foo.example.com. Check the workspace and domain keys in pyproject.toml, and your current Organization"},
 		{CauseSecretsWithheld, "your Organization disables Environment Secrets Fetching. Ask an Organization admin to enable it, or set the value locally"},
 		{CauseNoValue, "the Workspace holds no value for it"},
-		{CauseOffline, "could not reach astronomer-dev.io. Check your connection, or set the value locally"},
+		{CauseOffline, "could not reach foo.example.com. Check your connection, or set the value locally"},
 		{CauseNoWorkspace, "the manifest sets no workspace key. Link a Workspace to the project in Astro Desktop, or set the value locally"},
 	}
 	for _, tc := range cases {
@@ -68,16 +68,16 @@ func TestStatusTextFor(t *testing.T) {
 // A read under an organization names it where the cause turns on it, and the
 // rest read as Text words them: the organization changes no other cause.
 func TestCauseTextForNamesTheOrganization(t *testing.T) {
-	r := Read{Domain: "astronomer-dev.io", Workspace: "cmws123", Organization: "clorg", OrganizationDeclared: true}
+	r := Read{Domain: "foo.example.com", Workspace: "cmws123", Organization: "clorg", OrganizationDeclared: true}
 	cases := []struct {
 		cause Cause
 		want  string
 	}{
 		{CauseSecretsWithheld, "Organization clorg disables Environment Secrets Fetching. Ask an Organization admin to enable it, or set the value locally"},
-		{CauseNoOrganizationAccess, "could not read Workspace cmws123 in Organization clorg on astronomer-dev.io, which pyproject.toml names. " +
+		{CauseNoOrganizationAccess, "could not read Workspace cmws123 in Organization clorg on foo.example.com, which pyproject.toml names. " +
 			"Check that you belong to it with astro organization list, and the organization and workspace keys under [tool.astro]"},
-		{CauseNotFound, "Workspace cmws123 was not found on astronomer-dev.io. Check the workspace and domain keys in pyproject.toml, and your current Organization"},
-		{CauseOffline, "could not reach astronomer-dev.io. Check your connection, or set the value locally"},
+		{CauseNotFound, "Workspace cmws123 was not found on foo.example.com. Check the workspace and domain keys in pyproject.toml, and your current Organization"},
+		{CauseOffline, "could not reach foo.example.com. Check your connection, or set the value locally"},
 	}
 	for _, tc := range cases {
 		if got := tc.cause.TextFor(r); got != tc.want {

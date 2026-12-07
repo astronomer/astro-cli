@@ -23,7 +23,7 @@ import (
 
 // The domain runAPC's context is on, and so the one this project's apc links
 // are deployable on.
-const testAPCDomain = "astronomer_dev.com"
+const testAPCDomain = "apc.example.net"
 
 // linkedProject is a pyproject.toml project at the working directory's root,
 // pinning Airflow 3.1, with an apc link prod (the default) and stage on the
