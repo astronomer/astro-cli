@@ -143,7 +143,7 @@ Run inside a 1.x project, an `astro dev` command also tells you to convert it wi
 | `--dags-path` | `astro deploy --dags` from the project, which ships its `dags/` | `astro deploy` |
 | `--dag-bundle-name` | `--dag-bundle`, kept as a hidden alias of it; or `dag-bundle` on the Deployment's link in `[tool.astro.deployments]`. `astro bundle deploy --name` ships the Dags alone to a named bundle | `astro deploy` |
 | `--no-cache` | no replacement: the build uses the container engine's cache; clear it with `docker builder prune` to build from nothing | `astro deploy` on Astro Private Cloud |
-| `--non-dags` | `astro bundle deploy [PATH]`, which deploys the directory as a bundle mounted at a path, and detects a dbt project and gives it a mount path | `astro deploy` |
+| `--non-dags` | `astro bundle deploy [PATH]`, which detects a dbt project and gives it a mount path | `astro deploy` |
 | `--non-dags-local-path` | the PATH argument of `astro bundle deploy` | `astro deploy` |
 | `--non-dags-mount-path` | `astro bundle deploy --mount-path` | `astro deploy` |
 | `--non-dags-bundle-type` | `astro bundle deploy --type` | `astro deploy` |

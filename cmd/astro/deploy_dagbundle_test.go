@@ -116,7 +116,7 @@ func TestBundleDeployRefusesTheDefaultBundle(t *testing.T) {
 	assert.Nil(t, fake.dagInput)
 }
 
-// --name is a Dag bundle, so PATH and a mounted bundle's flags are refused
+// --name is a Dag bundle, so PATH and a non-Dag bundle's flags are refused
 // with it, and --no-dags-base-dir is refused without one.
 func TestBundleDeployNameRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -129,7 +129,7 @@ func TestBundleDeployNameRefusals(t *testing.T) {
 		"with --delete":     {[]string{"--name", "nightly", "--delete"}, "cannot use --name with --delete"},
 		"with two":          {[]string{"--name", "nightly", "./dbt", "--cosmos-boost"}, "cannot use --name with PATH or --cosmos-boost"},
 		"an empty name":     {[]string{"--name", ""}, "--name cannot be empty"},
-		"base dir, mounted": {[]string{"--no-dags-base-dir", "--mount-path", "/usr/local/airflow/x"}, "cannot use --no-dags-base-dir with a bundle mounted at a path"},
+		"base dir, non-Dag": {[]string{"--no-dags-base-dir", "--mount-path", "/usr/local/airflow/x"}, "cannot use --no-dags-base-dir with a non-Dag bundle"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeCmdDeployer{dag: bundleDagResult()}
@@ -356,7 +356,7 @@ func TestBundleDeployNameSaysWhereProjectSettingsLive(t *testing.T) {
 }
 
 // A Dag bundle's --deployment is a link or an id; a Deployment name, which a
-// mounted bundle looks up, is refused saying so, before any transport.
+// non-Dag bundle looks up, is refused saying so, before any transport.
 func TestBundleDeployNameRefusesADeploymentName(t *testing.T) {
 	setupManifestDeployWith(t, &fakeCmdDeployer{}, manifestWithBundleLink)
 	noTransport(t)
@@ -364,5 +364,5 @@ func TestBundleDeployNameRefusesADeploymentName(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, cliout.IsUsage(err), err.Error())
 	assert.Contains(t, err.Error(), "--deployment analytics is not a link of this project or a Deployment id")
-	assert.Contains(t, err.Error(), "Only a bundle mounted at a path is looked up by Deployment name")
+	assert.Contains(t, err.Error(), "Only a non-Dag bundle is looked up by Deployment name")
 }

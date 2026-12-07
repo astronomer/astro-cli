@@ -61,7 +61,7 @@ const (
 	// astro deploy --non-dags became astro bundle deploy, a command of its
 	// own with the bundle's directory as its argument.
 	errDeployNonDagsRemoved = "use astro bundle deploy [PATH] --deployment <Deployment id, name or link name>, " +
-		"which deploys a bundle mounted at a path, such as a dbt project, from its directory"
+		"which deploys a non-Dag bundle such as a dbt project from its directory"
 	errDeployNonDagsMountPathRemoved  = "use astro bundle deploy --mount-path"
 	errDeployNonDagsLocalPathRemoved  = "pass the bundle's directory as the argument, astro bundle deploy <PATH>"
 	errDeployNonDagsBundleTypeRemoved = "use astro bundle deploy --type, which detects a dbt project by itself"

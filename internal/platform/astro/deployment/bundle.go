@@ -30,10 +30,10 @@ const (
 )
 
 var (
-	errCreateBundleTarget   = usageerr.Usage(errors.New("specify exactly one of --name (Dag bundle) or --mount-path (mounted bundle)"))
-	errDagBundleNonDagFlags = usageerr.Usage(errors.New("--bundle-type and --dag-bundle-ids are only valid for a mounted bundle (--mount-path)"))
+	errCreateBundleTarget   = usageerr.Usage(errors.New("specify exactly one of --name (Dag bundle) or --mount-path (non-Dag bundle)"))
+	errDagBundleNonDagFlags = usageerr.Usage(errors.New("--bundle-type and --dag-bundle-ids are only valid for non-Dag bundles (--mount-path)"))
 	errUpdateBundleNoOp     = usageerr.Usage(errors.New("specify at least one of --description or --dag-bundle-ids"))
-	errBundleSelector       = usageerr.Usage(errors.New("specify exactly one bundle identifier: the BUNDLE-ID argument, --name (Dag bundle), or --mount-path (mounted bundle)"))
+	errBundleSelector       = usageerr.Usage(errors.New("specify exactly one bundle identifier: the BUNDLE-ID argument, --name (Dag bundle), or --mount-path (non-Dag bundle)"))
 	errFileBundleNonDag     = usageerr.Usage(errors.New("a file bundle is a Dag bundle: create it with --name, not --mount-path"))
 	errBundleVersionLimit   = usageerr.Usage(errors.New("--limit must be at least 1"))
 	errNoBundleInResponse   = errors.New("the API returned no bundle")
@@ -233,7 +233,7 @@ func bundleVersionTableConfig() *output.TableConfig {
 }
 
 // CreateBundle registers a bundle on a deployment. A DAG bundle is created with a
-// name; a mounted bundle is created with a mount path (and optional bundle type
+// name; a non-DAG bundle is created with a mount path (and optional bundle type
 // plus the DAG bundles it is served alongside). It publishes the bundle it
 // created, in the shape bundle list gives each one. contentType is "deploy" for
 // a bundle written by deploys, or "file" for one whose files are written with
@@ -304,9 +304,9 @@ func CreateBundle(name, mountPath, contentType, bundleType, bundleDescription st
 	return emitBundleResult(r, errOut, &result, "Created")
 }
 
-// UpdateBundle changes a bundle's description and, for mounted bundles, the set of
+// UpdateBundle changes a bundle's description and, for non-DAG bundles, the set of
 // DAG bundles it is served alongside. The bundle is identified by id, DAG bundle
-// name, or mounted bundle's mount path. It publishes the bundle as the update left it.
+// name, or non-DAG mount path. It publishes the bundle as the update left it.
 func UpdateBundle(bundleID, bundleName, bundleMountPath, bundleDescription string, dagBundleIDs []string, wsID, deploymentID string, r output.Emitter, errOut io.Writer, astroV1Client astrov1.APIClient, astroV1Alpha1Client astrov1alpha1.APIClient) error {
 	if err := validateBundleSelector(bundleID, bundleName, bundleMountPath); err != nil {
 		return err
@@ -444,7 +444,7 @@ func listBundlesUpTo(ctx httpContext.Context, orgID, deploymentID string, limit 
 }
 
 // validateBundleSelector requires exactly one of the bundle id, DAG bundle name,
-// or mounted bundle's mount path to identify a bundle.
+// or non-DAG mount path to identify a bundle.
 func validateBundleSelector(bundleID, bundleName, bundleMountPath string) error {
 	selectors := 0
 	for _, s := range []string{bundleID, bundleName, bundleMountPath} {
@@ -459,7 +459,7 @@ func validateBundleSelector(bundleID, bundleName, bundleMountPath string) error 
 }
 
 // resolveBundleID turns a user-supplied bundle identifier into a bundle id. An
-// explicit id is returned as-is; a DAG bundle name or a mounted bundle's mount path is
+// explicit id is returned as-is; a DAG bundle name or a non-DAG mount path is
 // resolved to its id by listing the deployment's bundles, both of which are
 // unique within a deployment.
 func resolveBundleID(ctx httpContext.Context, orgID, deploymentID, bundleID, bundleName, bundleMountPath string, astroV1Alpha1Client astrov1alpha1.APIClient) (string, error) {
@@ -473,7 +473,7 @@ func resolveBundleID(ctx httpContext.Context, orgID, deploymentID, bundleID, bun
 	return bundle.Id, nil
 }
 
-// findBundle finds the Dag bundle named bundleName, or the bundle
+// findBundle finds the Dag bundle named bundleName, or the non-Dag bundle
 // mounted at bundleMountPath, among a deployment's bundles.
 //
 // A bundle whose deletion is pending is passed over: it is on its way out,
@@ -507,7 +507,7 @@ func findBundle(ctx httpContext.Context, orgID, deploymentID, bundleName, bundle
 	if bundleName != "" {
 		return nil, fmt.Errorf("no Dag bundle named %q on deployment %s", bundleName, deploymentID)
 	}
-	return nil, fmt.Errorf("no bundle mounted at %q on deployment %s", bundleMountPath, deploymentID)
+	return nil, fmt.Errorf("no non-Dag bundle mounted at %q on deployment %s", bundleMountPath, deploymentID)
 }
 
 // getBundle reads one bundle by id.
@@ -536,7 +536,7 @@ func ListBundlesWithFormat(ctx httpContext.Context, wsID, deploymentID string, l
 }
 
 // DeleteBundle removes a bundle from a deployment, after asking unless force.
-// The bundle is identified by id, DAG bundle name, or mounted bundle's mount path. It
+// The bundle is identified by id, DAG bundle name, or non-DAG mount path. It
 // publishes the deletion it requested (BundleRemoval); a declined question is
 // input.ErrAborted.
 func DeleteBundle(bundleID, bundleName, bundleMountPath, wsID, deploymentID string, force bool, r output.Emitter, astroV1Client astrov1.APIClient, astroV1Alpha1Client astrov1alpha1.APIClient) error {
@@ -578,7 +578,7 @@ func DeleteBundle(bundleID, bundleName, bundleMountPath, wsID, deploymentID stri
 }
 
 // listBundleVersionsData fetches up to limit of a bundle's versions, newest
-// first. The bundle is identified by id, DAG bundle name, or mounted bundle's mount path.
+// first. The bundle is identified by id, DAG bundle name, or non-DAG mount path.
 func listBundleVersionsData(ctx httpContext.Context, bundleID, bundleName, bundleMountPath string, limit int, wsID, deploymentID string, astroV1Client astrov1.APIClient, astroV1Alpha1Client astrov1alpha1.APIClient) (*BundleVersionList, error) {
 	if err := validateBundleSelector(bundleID, bundleName, bundleMountPath); err != nil {
 		return nil, err
@@ -648,8 +648,8 @@ func ListBundleVersionsWithFormat(ctx httpContext.Context, bundleID, bundleName,
 }
 
 // RollbackBundle moves a bundle back to an earlier version, after asking
-// unless force. The bundle is identified by id, DAG bundle name, or mount
-// path. It publishes the rollback (BundleRollback); a declined question
+// unless force. The bundle is identified by id, DAG bundle name, or non-DAG
+// mount path. It publishes the rollback (BundleRollback); a declined question
 // is input.ErrAborted.
 func RollbackBundle(ctx httpContext.Context, bundleID, bundleName, bundleMountPath, version, bundleDescription, wsID, deploymentID string, force bool, r output.Emitter, astroV1Client astrov1.APIClient, astroV1Alpha1Client astrov1alpha1.APIClient) error {
 	if err := validateBundleSelector(bundleID, bundleName, bundleMountPath); err != nil {

@@ -99,7 +99,7 @@ func plainBundle(t *testing.T) string {
 	return dir
 }
 
-// A mounted bundle deploys with astro bundle deploy, and every word after
+// A non-Dag bundle deploys with astro bundle deploy, and every word after
 // astro deploy, bundle included, is the Deployment the project deploys to.
 func TestDeployBundleRouting(t *testing.T) {
 	root := deployUnderRoot()

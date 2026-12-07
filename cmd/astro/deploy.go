@@ -69,7 +69,7 @@ var (
   # Deploy an image built on this machine, from any directory
   astro deploy <DEPLOYMENT_ID> --image-name <IMAGE_NAME>
 
-  # Deploy a dbt project, or another bundle mounted at a path, from its own directory
+  # Deploy a dbt project, or another non-Dag bundle, from its own directory
   astro bundle deploy <PATH> --deployment <DEPLOYMENT_ID>`
 
 	buildSecrets = []string{}

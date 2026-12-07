@@ -9,7 +9,7 @@ import (
 
 // A named Dag bundle takes the Dags of `astro deploy --dag-bundle` (1.x's
 // --dag-bundle-name, still accepted) or of `astro bundle deploy --name`.
-// Naming one where no Dags ship, or --name beside a mounted bundle's PATH or
+// Naming one where no Dags ship, or --name beside a non-Dag bundle's PATH or
 // flags, is refused as a usage error before anything is read or contacted.
 //
 // Tier 0: every refusal happens while flags are checked.
