@@ -182,18 +182,14 @@ func IsCloudContext() bool {
 
 // IsCloudDomain returns whether the given domain is related to cloud platform or not
 func IsCloudDomain(domain string) bool {
-	if isAstroHost(domain) {
-		return true
-	}
-
 	// Case when user is connected to localhost && local.platform is set to cloud in astro config.
 	// Only localhost itself: a domain that merely contains the word (localhost.example.com) is
 	// someone else's host, and a cloud login there would hand it an Astro token.
-	if domain == domainutil.LocalDomain && config.CFG.LocalPlatform.GetString() == config.CloudPlatform {
-		return true
+	// The setting alone decides localhost, whatever its saved context holds.
+	if domain == domainutil.LocalDomain {
+		return config.CFG.LocalPlatform.GetString() == config.CloudPlatform
 	}
-
-	return false
+	return isAstroHost(domain)
 }
 
 // isAstroHost reports whether domain is astronomer.io, or a domain an Astro
