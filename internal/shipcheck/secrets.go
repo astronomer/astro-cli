@@ -62,6 +62,9 @@ func LooksSecret(p string) bool {
 	if base == "config.json" && slices.Contains(segs, ".docker") {
 		return true // docker registry auth
 	}
+	if i := slices.Index(segs[:len(segs)-1], ".kube"); i >= 0 && !kubeCache(segs[i+1:]) {
+		return true // a kubeconfig: kubectl's default path, or one beside it
+	}
 	for _, pat := range secretNames {
 		// The patterns are this file's own and all well formed, so Match
 		// cannot fail on them.
@@ -70,6 +73,14 @@ func LooksSecret(p string) bool {
 		}
 	}
 	return false
+}
+
+// kubeCache reports whether below, a path under .kube/, is in one of the
+// caches kubectl keeps there (API discovery, HTTP responses): no credentials,
+// unlike every other file there, which is a kubeconfig or one of its
+// certificates.
+func kubeCache(below []string) bool {
+	return len(below) > 1 && (below[0] == "cache" || below[0] == "http-cache")
 }
 
 // listShown caps how many files a message names.
