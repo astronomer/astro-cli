@@ -340,3 +340,29 @@ func TestDeployImageNotesTheLinksSkippedDagBundle(t *testing.T) {
 		assert.NotContains(t, errOut, "was not used", "%v", args)
 	}
 }
+
+// --git-metadata and --cosmos-boost with --name say the project's
+// [tool.astro.deploy] governs a Dag bundle's, not that they mean nothing.
+func TestBundleDeployNameSaysWhereProjectSettingsLive(t *testing.T) {
+	for _, flag := range []string{"--git-metadata=false", "--cosmos-boost"} {
+		fake := &fakeCmdDeployer{dag: bundleDagResult()}
+		setupManifestDeploy(t, fake)
+		_, err := execBundleDeployOut("--name", "nightly", "-d", "prod", flag)
+		require.Error(t, err, flag)
+		assert.True(t, cliout.IsUsage(err), err.Error())
+		assert.Contains(t, err.Error(), "under [tool.astro.deploy] in pyproject.toml", flag)
+		assert.Nil(t, fake.dagInput)
+	}
+}
+
+// A Dag bundle's --deployment is a link or an id; a Deployment name, which a
+// mounted bundle looks up, is refused saying so, before any transport.
+func TestBundleDeployNameRefusesADeploymentName(t *testing.T) {
+	setupManifestDeployWith(t, &fakeCmdDeployer{}, manifestWithBundleLink)
+	noTransport(t)
+	_, err := execBundleDeployOut("--name", "nightly", "-d", "analytics")
+	require.Error(t, err)
+	assert.True(t, cliout.IsUsage(err), err.Error())
+	assert.Contains(t, err.Error(), "--deployment analytics is not a link of this project or a Deployment id")
+	assert.Contains(t, err.Error(), "Only a bundle mounted at a path is looked up by Deployment name")
+}

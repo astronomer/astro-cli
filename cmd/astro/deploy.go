@@ -187,10 +187,12 @@ type manifestDeployOptions struct {
 	// the default: astro bundle deploy always means a named one.
 	dagBundle     string
 	needDagBundle bool
-	noDagsBaseDir bool
-	wait          bool
-	waitTime      time.Duration
-	buildSecrets  []string
+	// noDagBundleHint is what needDagBundle's refusal says to do instead.
+	noDagBundleHint string
+	noDagsBaseDir   bool
+	wait            bool
+	waitTime        time.Duration
+	buildSecrets    []string
 }
 
 // deployFlagOptions is astro deploy's flags, as the run parsed them.
@@ -390,17 +392,18 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where, o *man
 		NoWorkspace:      run.Missing(),
 		DagsOnly:         o.dagsOnly,
 		// Outside a project the image ships alone: there are no DAGs here.
-		Image:         o.imageOnly,
-		ImageAlone:    !inProject,
-		ImageName:     o.imageName,
-		Description:   o.description,
-		Context:       cmd.Context(),
-		Wait:          o.wait,
-		WaitTime:      o.waitTime,
-		NoDagsBaseDir: o.noDagsBaseDir,
-		DagBundle:     o.dagBundle,
-		NeedDagBundle: o.needDagBundle,
-		Interactive:   interactive,
+		Image:           o.imageOnly,
+		ImageAlone:      !inProject,
+		ImageName:       o.imageName,
+		Description:     o.description,
+		Context:         cmd.Context(),
+		Wait:            o.wait,
+		WaitTime:        o.waitTime,
+		NoDagsBaseDir:   o.noDagsBaseDir,
+		DagBundle:       o.dagBundle,
+		NeedDagBundle:   o.needDagBundle,
+		NoDagBundleHint: o.noDagBundleHint,
+		Interactive:     interactive,
 		// Astro CLI 1.x's resolution, so a CI job setting BUILD_SECRET_INPUT
 		// keeps working across the version boundary rather than silently
 		// losing its secrets on the day the project converts. With neither the

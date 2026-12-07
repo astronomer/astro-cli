@@ -104,11 +104,14 @@ type Request struct {
 	// ship none, and cmd refuses the flag there.
 	DagBundle string
 	// NeedDagBundle refuses a deploy whose Dags would go to the Deployment's
-	// default bundle: astro bundle deploy ships to a named Dag bundle, so one
-	// with no --name whose link sets no dag-bundle has nowhere it means to
-	// ship. Checked once the target is settled, before anything is built or
-	// uploaded.
+	// default bundle: a deploy that names no DagBundle then needs a link that
+	// sets dag-bundle. The prompt offers only such links, and a named target
+	// without one is refused (ErrNoDagBundle) once it is settled, before
+	// anything is built or uploaded.
 	NeedDagBundle bool
+	// NoDagBundleHint is what the caller's command says to do instead, after a
+	// refusal for want of a bundle: its flag, and where the default bundle is.
+	NoDagBundleHint string
 	// Interactive reports whether the run may ask which deployment to ship to
 	// (stdin is a TTY, and the output is not json). A run that cannot be asked
 	// must name its target on the command line.
@@ -550,7 +553,23 @@ func checkDagBundle(req Request, target Target) error {
 	if target.LinkName != "" {
 		where = "link " + target.LinkName + ", which sets no dag-bundle in pyproject.toml"
 	}
-	return usageerr.NoHelp(fmt.Errorf("no Dag bundle to deploy to on %s: pass --name <bundle>. To deploy the Dags to the Deployment's default bundle, run astro deploy --dags", where))
+	return noDagBundle(req, where)
+}
+
+// noDagBundle is the refusal of a deploy that needs a named Dag bundle and
+// has none, on where, followed by the caller's hint.
+func noDagBundle(req Request, where string) error {
+	msg := "no Dag bundle to deploy to on " + where
+	if req.NoDagBundleHint != "" {
+		msg += ": " + req.NoDagBundleHint
+	}
+	return usageerr.NoHelp(errors.New(msg))
+}
+
+// needsLinkBundle reports whether the target must be a link that sets a
+// dag-bundle: a deploy that needs a named bundle and names none itself.
+func (r *Request) needsLinkBundle() bool {
+	return r.NeedDagBundle && r.DagBundle == ""
 }
 
 // shippedBundle is the bundle a "both" deploy put its Dags in. A bundle is
@@ -729,8 +748,17 @@ func resolveTarget(req Request, d Deployer) (Target, error) {
 		return target, err
 	}
 
-	deployable := linkNames(links, req.deploysTo)
+	keep := req.deploysTo
+	if req.needsLinkBundle() {
+		// Only a link's dag-bundle can name the bundle, so only those links are
+		// offered, and no unlinked Deployment: picking another would only be
+		// refused after the question.
+		keep = func(l manifest.Link) bool { return req.deploysTo(l) && l.DagBundle != "" }
+	}
+	deployable := linkNames(links, keep)
 	switch {
+	case req.needsLinkBundle() && len(deployable) == 0:
+		return Target{}, noDagBundle(req, "any link of this project, none of which sets dag-bundle in pyproject.toml")
 	case len(links) == 0:
 		// A project that links nothing at all: the workspace-level flow, which
 		// asks too.
@@ -759,7 +787,10 @@ func resolveTarget(req Request, d Deployer) (Target, error) {
 	for _, name := range linksFirst(deployable, links) {
 		choices = append(choices, Choice{Name: name, Where: where + links[name].Deployment})
 	}
-	unlinked := unlinkedDeployments(req, d, links)
+	var unlinked unlinked
+	if !req.needsLinkBundle() {
+		unlinked = unlinkedDeployments(req, d, links)
+	}
 	for _, name := range unlinked.names {
 		choices = append(choices, Choice{Name: name, Where: where + unlinked.byName[name].ID, Unlinked: true})
 	}

@@ -186,6 +186,13 @@ func shipsDagBundle(cmd *cobra.Command, args []string, o *deployBundleOptions) (
 		}
 	}
 	if o.name != "" {
+		// These two have a Dag bundle's counterpart in the project, so the
+		// refusal says where, rather than that they mean nothing here.
+		for _, name := range []string{"git-metadata", "cosmos-boost"} {
+			if len(mounted) == 1 && mounted[0] == "--"+name {
+				return false, cliout.UsageNoHelp(fmt.Errorf("cannot use --%[1]s with --name: a Dag bundle deploys the project's Dags, which follow %[1]s under [tool.astro.deploy] in pyproject.toml, as astro deploy's do", name))
+			}
+		}
 		if len(mounted) > 0 {
 			return false, cliout.Usage(fmt.Errorf("cannot use --name with %s: --name deploys this project's Dags to a Dag bundle, not a bundle mounted at a path", strings.Join(mounted, " or ")))
 		}
@@ -225,6 +232,14 @@ func deployToDagBundle(cmd *cobra.Command, o *deployBundleOptions) error {
 	if !where.AtRoot(config.WorkingPath) {
 		return utils.NoDeployableProject(where)
 	}
+	// A Dag bundle's target is resolved as astro deploy's is, by link or id;
+	// the name lookup is a mounted bundle's alone (bundleTarget). A manifest
+	// that did not load is deployManifest's to report.
+	if d := o.deployment; d != "" && !util.IsCUID(d) {
+		if m := where.Loaded(config.WorkingPath); m != nil && !hasLink(m, d) {
+			return cliout.UsageNoHelp(fmt.Errorf("--deployment %s is not a link of this project or a Deployment id, which is what a Dag bundle deploy takes. Only a bundle mounted at a path is looked up by Deployment name", d))
+		}
+	}
 	return deployManifest(cmd, nil, &where, &manifestDeployOptions{
 		deployment:    o.deployment,
 		workspace:     o.workspace,
@@ -233,6 +248,8 @@ func deployToDagBundle(cmd *cobra.Command, o *deployBundleOptions) error {
 		dagsOnly:      true,
 		dagBundle:     o.name,
 		needDagBundle: true,
+		noDagBundleHint: "pass --name <bundle>, or set dag-bundle on the link under [tool.astro.deployments] in pyproject.toml. " +
+			"To deploy the Dags to the Deployment's default bundle, run astro deploy --dags",
 		noDagsBaseDir: o.noDagsBaseDir,
 		wait:          o.wait,
 		waitTime:      o.waitTime,

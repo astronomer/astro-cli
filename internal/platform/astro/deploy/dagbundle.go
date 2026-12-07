@@ -13,7 +13,7 @@ import (
 // dagBundleNeedsDagDeployMsg refuses a named Dag bundle on a Deployment with
 // Dag deploys off, which takes its Dags from the image and has no bundles to
 // target.
-const dagBundleNeedsDagDeployMsg = "a named Dag bundle needs Dag deploys, but Deployment %[1]s has them off and takes its Dags from the image. Enable Dag deploys with 'astro deployment update %[1]s --dag-deploy enable', or deploy without naming a bundle"
+const dagBundleNeedsDagDeployMsg = "a named Dag bundle needs Dag deploys, but Deployment %[1]s has them off and takes its Dags from the image. Enable Dag deploys with 'astro deployment update %[1]s --dag-deploy enable', or deploy to the default bundle with astro deploy"
 
 // DagBundle names the Dag bundle a deploy ships its Dags to instead of the
 // Deployment's default one, with the v1alpha1 client that reaches it: only
