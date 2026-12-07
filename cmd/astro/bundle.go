@@ -35,8 +35,8 @@ func newBundleRootCmd(out io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "bundle",
 		Aliases: []string{"bundles"},
-		Short:   "Deploy and manage Dag and non-Dag bundles and their versions",
-		Long:    "Manage the bundles registered on an Astro Deployment and their versions. Dag bundles carry Dags, which astro deploy --dag-bundle ships to one. Non-Dag bundles mount other content (e.g. dbt projects) at a path, and 'astro bundle deploy' deploys them.",
+		Short:   "Deploy and manage Dag bundles, mounted bundles and their versions",
+		Long:    "Manage the bundles registered on an Astro Deployment and their versions. Dag bundles carry Dags. Mounted bundles carry other content, such as a dbt project, mounted at a path for the Dags to read. 'astro bundle deploy' deploys either kind: this project's Dags to a Dag bundle with --name, or a directory as a mounted bundle.",
 	}
 	cmd.PersistentPreRunE = followProjectPreRun(cmd)
 	cmd.SetOut(out)
@@ -63,11 +63,11 @@ func newBundleCreateCmd(out io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a bundle on an Astro Deployment",
-		Long:  "Create a Dag bundle (with --name) or a non-Dag bundle (with --mount-path) on an Astro Deployment.",
+		Long:  "Create a Dag bundle (with --name) or a bundle mounted at a path (with --mount-path) on an Astro Deployment.",
 		Example: `  # Create a named Dag bundle
   astro bundle create --deployment <id> --name my-dags
 
-  # Create a non-Dag bundle mounted at a path
+  # Create a bundle mounted at a path
   astro bundle create --deployment <id> --mount-path /usr/local/airflow/dbt \
     --bundle-type dbt
 
@@ -83,11 +83,11 @@ func newBundleCreateCmd(out io.Writer) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&bundleName, "name", "n", "", "Name of the Dag bundle to create. Mutually exclusive with --mount-path")
-	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Mount path for a non-Dag bundle. Mutually exclusive with --name")
+	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Path a mounted bundle is mounted at. Mutually exclusive with --name")
 	cmd.Flags().StringVar(&bundleContentType, "type", "deploy", "How the bundle's content is written: deploy (by astro deploy) or file (by astro bundle files)")
-	cmd.Flags().StringVar(&bundleNonDagType, "bundle-type", "", "Type of a non-Dag bundle (e.g. dbt). Only valid with --mount-path")
+	cmd.Flags().StringVar(&bundleNonDagType, "bundle-type", "", "Type of a mounted bundle (e.g. dbt). Only valid with --mount-path")
 	cmd.Flags().StringVar(&bundleDescription, "description", "", "Description for the bundle")
-	cmd.Flags().StringSliceVar(&bundleDagBundleIDs, "dag-bundle-ids", nil, "Dag bundle IDs a non-Dag bundle is served alongside. Only valid with --mount-path")
+	cmd.Flags().StringSliceVar(&bundleDagBundleIDs, "dag-bundle-ids", nil, "Dag bundle IDs a mounted bundle is served alongside. Only valid with --mount-path")
 	// File bundles are not announced yet, as on 1.x main.
 	cmd.Flags().MarkHidden("type") //nolint:errcheck // the flag is defined just above
 	return cmd
@@ -98,7 +98,7 @@ func newBundleListCmd(out io.Writer) *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List the bundles on an Astro Deployment",
-		Long:    "List every Dag and non-Dag bundle registered on an Astro Deployment.",
+		Long:    "List every Dag bundle and mounted bundle registered on an Astro Deployment.",
 		Example: `  astro bundle list --deployment <id>
   astro bundle list --deployment <id> -o json`,
 	}
@@ -117,14 +117,14 @@ func newBundleUpdateCmd(out io.Writer) *cobra.Command {
 	cmd := cliout.Args(&cobra.Command{
 		Use:   "update",
 		Short: "Update a bundle on an Astro Deployment",
-		Long:  "Update a bundle's description or, for a non-Dag bundle, the Dag bundles it is served alongside. Identify the bundle by its ID argument, its Dag bundle --name, or its non-Dag --mount-path.",
+		Long:  "Update a bundle's description or, for a mounted bundle, the Dag bundles it is served alongside. Identify the bundle by its ID argument, its Dag bundle --name, or a mounted bundle's --mount-path.",
 		Example: `  # Update a bundle's description, identified by ID
   astro bundle update <bundle-id> --deployment <id> --description "my bundle"
 
   # Identify a Dag bundle by name instead of ID
   astro bundle update --deployment <id> --name my-dags --description "my bundle"
 
-  # Re-associate a non-Dag bundle (identified by mount path) with a different set of Dag bundles
+  # Re-associate a mounted bundle (identified by mount path) with a different set of Dag bundles
   astro bundle update --deployment <id> --mount-path /usr/local/airflow/dbt \
     --dag-bundle-ids <dag-bundle-id>
 
@@ -140,9 +140,9 @@ func newBundleUpdateCmd(out io.Writer) *cobra.Command {
 		},
 	}, cliout.Optional("BUNDLE_ID"))
 	cmd.Flags().StringVarP(&bundleName, "name", "n", "", "Identify the Dag bundle to update by name, instead of by ID")
-	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the non-Dag bundle to update by mount path, instead of by ID")
+	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the mounted bundle to update by mount path, instead of by ID")
 	cmd.Flags().StringVar(&bundleDescription, "description", "", "New description for the bundle")
-	cmd.Flags().StringSliceVar(&bundleDagBundleIDs, "dag-bundle-ids", nil, "Dag bundle IDs a non-Dag bundle is served alongside. Replaces the existing set")
+	cmd.Flags().StringSliceVar(&bundleDagBundleIDs, "dag-bundle-ids", nil, "Dag bundle IDs a mounted bundle is served alongside. Replaces the existing set")
 	return cmd
 }
 
@@ -151,14 +151,14 @@ func newBundleDeleteCmd(out io.Writer) *cobra.Command {
 		Use:     "delete",
 		Aliases: []string{"rm"},
 		Short:   "Delete a bundle from an Astro Deployment",
-		Long:    "Delete a Dag or non-Dag bundle from an Astro Deployment. Identify the bundle by its ID argument, its Dag bundle --name, or its non-Dag --mount-path.",
+		Long:    "Delete a Dag bundle or mounted bundle from an Astro Deployment. Identify the bundle by its ID argument, its Dag bundle --name, or a mounted bundle's --mount-path.",
 		Example: `  # Delete a bundle identified by ID
   astro bundle delete <bundle-id> --deployment <id>
 
   # Identify a Dag bundle by name
   astro bundle delete --deployment <id> --name my-dags
 
-  # Identify a non-Dag bundle by mount path
+  # Identify a mounted bundle by mount path
   astro bundle delete --deployment <id> --mount-path /usr/local/airflow/dbt
 
   # Print what was deleted; under -o json there is no question, so pass --yes
@@ -173,7 +173,7 @@ func newBundleDeleteCmd(out io.Writer) *cobra.Command {
 		},
 	}, cliout.Optional("BUNDLE_ID"))
 	cmd.Flags().StringVarP(&bundleName, "name", "n", "", "Identify the Dag bundle to delete by name, instead of by ID")
-	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the non-Dag bundle to delete by mount path, instead of by ID")
+	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the mounted bundle to delete by mount path, instead of by ID")
 	cmd.Flags().BoolVarP(&forceBundleDelete, "yes", "y", false, "Don't ask for confirmation before deleting the bundle")
 	return cmd
 }
@@ -182,7 +182,7 @@ func newBundleRollbackCmd(out io.Writer) *cobra.Command {
 	cmd := cliout.Args(&cobra.Command{
 		Use:   "rollback",
 		Short: "Roll a bundle back to an earlier version",
-		Long:  "Return a bundle to one of the versions 'astro bundle versions list' shows. Identify the bundle by its ID argument, its Dag bundle --name, or its non-Dag --mount-path. It asks for confirmation unless --yes.",
+		Long:  "Return a bundle to one of the versions 'astro bundle versions list' shows. Identify the bundle by its ID argument, its Dag bundle --name, or a mounted bundle's --mount-path. It asks for confirmation unless --yes.",
 		Example: `  astro bundle rollback --deployment <id> --name my-files --version <version>
   astro bundle rollback <bundle-id> --deployment <id> --version <version> \
     --description "Undo the ETL change"
@@ -199,7 +199,7 @@ func newBundleRollbackCmd(out io.Writer) *cobra.Command {
 		},
 	}, cliout.Optional("BUNDLE_ID"))
 	cmd.Flags().StringVarP(&bundleName, "name", "n", "", "Identify the Dag bundle to roll back by name, instead of by ID")
-	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the non-Dag bundle to roll back by mount path, instead of by ID")
+	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the mounted bundle to roll back by mount path, instead of by ID")
 	cmd.Flags().StringVar(&bundleVersion, "version", "", "The version to roll the bundle back to")
 	cmd.Flags().StringVar(&bundleDescription, "description", "", "Description recorded on the rollback")
 	cmd.Flags().BoolVarP(&forceBundleRollback, "yes", "y", false, "Don't ask for confirmation before rolling the bundle back")
@@ -224,7 +224,7 @@ func newBundleVersionsListCmd(out io.Writer) *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List the versions of a bundle",
-		Long:    "List the versions a bundle has moved to, newest first, up to --limit. Identify the bundle by its ID argument, its Dag bundle --name, or its non-Dag --mount-path.",
+		Long:    "List the versions a bundle has moved to, newest first, up to --limit. Identify the bundle by its ID argument, its Dag bundle --name, or a mounted bundle's --mount-path.",
 		Example: `  astro bundle versions list --deployment <id> --name my-files
   astro bundle versions list <bundle-id> --deployment <id> --limit 100 -o json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -240,7 +240,7 @@ func newBundleVersionsListCmd(out io.Writer) *cobra.Command {
 		},
 	}, cliout.Optional("BUNDLE_ID"))
 	cmd.Flags().StringVarP(&bundleName, "name", "n", "", "Identify the Dag bundle by name, instead of by ID")
-	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the non-Dag bundle by mount path, instead of by ID")
+	cmd.Flags().StringVar(&bundleMountPath, "mount-path", "", "Identify the mounted bundle by mount path, instead of by ID")
 	cmd.Flags().IntVar(&limit, "limit", defaultBundleVersionLimit, "Show at most this many versions, newest first (at least 1)")
 	return cmd
 }

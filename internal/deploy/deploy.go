@@ -22,6 +22,7 @@ import (
 
 	"github.com/astronomer/astro-cli/internal/deploybuild"
 	"github.com/astronomer/astro-cli/internal/shipcheck"
+	"github.com/astronomer/astro-cli/internal/usageerr"
 	"github.com/astronomer/astro-cli/pkg/fileutil"
 	"github.com/astronomer/astro-cli/pkg/imagebuild"
 	"github.com/astronomer/astro-cli/pkg/input"
@@ -95,13 +96,18 @@ type Request struct {
 	WaitTime time.Duration
 	// NoDagsBaseDir drops the dags/ prefix from the bundle (Airflow 3 layouts).
 	NoDagsBaseDir bool
-	// DagBundle is --dag-bundle: the named Dag bundle the deploy ships the
-	// project's Dags to, instead of the Deployment's default one. "" falls to
-	// the resolved link's dag-bundle (manifest.Link.DagBundle), then to the
-	// default bundle. It applies only to a deploy that ships Dags: --image and
-	// an image deployed with no project ship none, and cmd refuses the flag
-	// there.
+	// DagBundle is astro bundle deploy --name: the named Dag bundle the
+	// deploy ships the project's Dags to, instead of the Deployment's default
+	// one. "" falls to the resolved link's dag-bundle (manifest.Link.DagBundle),
+	// then to the default bundle. It applies only to a deploy that ships Dags,
+	// which a bundle deploy always is.
 	DagBundle string
+	// NeedDagBundle refuses a deploy whose Dags would go to the Deployment's
+	// default bundle: astro bundle deploy ships to a named Dag bundle, so one
+	// with no --name whose link sets no dag-bundle has nowhere it means to
+	// ship. Checked once the target is settled, before anything is built or
+	// uploaded.
+	NeedDagBundle bool
 	// Interactive reports whether the run may ask which deployment to ship to
 	// (stdin is a TTY, and the output is not json). A run that cannot be asked
 	// must name its target on the command line.
@@ -250,7 +256,7 @@ type DagDeploy struct {
 	CosmosBoost bool
 	// DagBundle is the named Dag bundle to ship the Dags to, "" for the
 	// Deployment's default one. DagBundleLink is the manifest link it came
-	// from, "" when --dag-bundle named it, so a refusal can say where the
+	// from, "" when --name named it, so a refusal can say where the
 	// name was set.
 	DagBundle     string
 	DagBundleLink string
@@ -419,6 +425,9 @@ func Run(req Request, d Deployer) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if err := checkDagBundle(req, target); err != nil {
+		return Result{}, err
+	}
 	if req.Announce != nil {
 		req.Announce(target)
 	}
@@ -505,12 +514,12 @@ func deploySettings(m *manifest.Manifest) manifest.Deploy {
 }
 
 // dagBundleFor is the named Dag bundle a deploy to target ships its Dags to:
-// --dag-bundle, else the dag-bundle of the link the deploy resolved to, else
+// --name, else the dag-bundle of the link the deploy resolved to, else
 // "" for the Deployment's default bundle. A deploy that ships no Dags has no
 // bundle, whatever a link says: --image leaves the running Dags alone, so
 // the setting that applies to the Dags has nothing to apply to.
 //
-// link is the link the name came from, "" when --dag-bundle gave it.
+// link is the link the name came from, "" when --name gave it.
 func dagBundleFor(req Request, target Target) (bundle, link string) {
 	if req.Image || req.ImageAlone {
 		return "", ""
@@ -525,6 +534,22 @@ func dagBundleFor(req Request, target Target) (bundle, link string) {
 		return b, target.LinkName
 	}
 	return "", ""
+}
+
+// checkDagBundle refuses a deploy that needs a named Dag bundle
+// (Request.NeedDagBundle) when target gives it none.
+func checkDagBundle(req Request, target Target) error {
+	if !req.NeedDagBundle {
+		return nil
+	}
+	if bundle, _ := dagBundleFor(req, target); bundle != "" {
+		return nil
+	}
+	where := "the Deployment"
+	if target.LinkName != "" {
+		where = "link " + target.LinkName + ", which sets no dag-bundle in pyproject.toml"
+	}
+	return usageerr.NoHelp(fmt.Errorf("no Dag bundle to deploy to on %s: pass --name <bundle>. To deploy the Dags to the Deployment's default bundle, run astro deploy --dags", where))
 }
 
 // shippedBundle is the bundle a "both" deploy put its Dags in. A bundle is

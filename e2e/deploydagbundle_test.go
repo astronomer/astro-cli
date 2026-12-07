@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-// `astro deploy --dag-bundle` (1.x's --dag-bundle-name, still accepted) names
-// the Dag bundle a deploy ships its Dags to. Naming one on a deploy that ships
-// no Dags is refused as a usage error before anything is read or contacted,
-// and the 1.x spelling is refused the same way, with the rename hint.
+// `astro bundle deploy --name` ships a project's Dags to a named Dag bundle;
+// `astro deploy` has no flag for one. --name with a mounted bundle's PATH or
+// flags is refused as a usage error before anything is read or contacted, and
+// 1.x's `astro deploy --dag-bundle-name` is refused naming its replacement.
 //
-// Tier 0: the refusal happens while flags are checked.
+// Tier 0: every refusal happens while flags are checked.
 func TestDeployDagBundleRefusals(t *testing.T) {
 	tier(t, 0)
 
@@ -23,13 +23,14 @@ func TestDeployDagBundleRefusals(t *testing.T) {
 		args []string
 		says string
 	}{
-		{"--image", []string{"--image", "--dag-bundle", "nightly"}, "cannot use --dag-bundle with --image"},
-		{"the 1.x spelling with --image", []string{"--image", "--dag-bundle-name", "nightly"}, "cannot use --dag-bundle with --image"},
-		{"an empty name", []string{"--dag-bundle", ""}, "--dag-bundle cannot be empty"},
+		{"--name with PATH", []string{"bundle", "deploy", "--name", "nightly", "./dbt"}, "cannot use --name with PATH"},
+		{"--name with --mount-path", []string{"bundle", "deploy", "--name", "nightly", "--mount-path", "/usr/local/airflow/x"}, "cannot use --name with --mount-path"},
+		{"an empty name", []string{"bundle", "deploy", "--name", ""}, "--name cannot be empty"},
+		{"astro deploy --dag-bundle", []string{"deploy", "--dags", "--dag-bundle", "nightly"}, "unknown flag: --dag-bundle"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := parent.forT(t)
-			r := p.run(append([]string{"deploy"}, tc.args...)...).requireFailure()
+			r := p.run(tc.args...).requireFailure()
 			if !strings.Contains(r.Stderr, tc.says) {
 				t.Errorf("the refusal should say %q\n%s", tc.says, r.output())
 			}
@@ -38,9 +39,9 @@ func TestDeployDagBundleRefusals(t *testing.T) {
 
 	t.Run("the 1.x spelling says what to type instead", func(t *testing.T) {
 		p := parent.forT(t)
-		r := p.run("deploy", "--image", "--dag-bundle-name", "nightly").requireFailure()
-		if !strings.Contains(r.Stderr, "--dag-bundle-name") || !strings.Contains(r.Stderr, "use --dag-bundle") {
-			t.Errorf("a run passing the 1.x spelling should be told to use --dag-bundle\n%s", r.output())
+		r := p.run("deploy", "--dags", "--dag-bundle-name", "nightly").requireFailure()
+		if !strings.Contains(r.Stderr, "--dag-bundle-name was removed") || !strings.Contains(r.Stderr, "astro bundle deploy --name") {
+			t.Errorf("a run passing the 1.x spelling should be told to use astro bundle deploy --name\n%s", r.output())
 		}
 	})
 }

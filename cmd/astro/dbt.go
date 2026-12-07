@@ -7,13 +7,13 @@ import (
 )
 
 // What the astro dbt group's commands say now. deploy and delete moved to
-// astro bundle deploy, which deploys a dbt project, or any other non-DAG
-// bundle, from its own directory. cleanup removed the Cosmos Boost sidecars
+// astro bundle deploy, which deploys a dbt project, or any other bundle
+// mounted at a path, from its own directory. cleanup removed the Cosmos Boost sidecars
 // earlier deploys wrote into the project; v2 writes none there, and leaves
 // out the old ones from what it ships.
 const (
 	errDbtRemoved = "astro dbt was removed in Astro CLI v2: use astro bundle deploy, which deploys a dbt project " +
-		"(or any other non-Dag bundle) from its directory, and astro bundle deploy --delete, which removes one"
+		"(or any other bundle mounted at a path) from its directory, and astro bundle deploy --delete, which removes one"
 	errDbtDeployRemoved = "astro dbt deploy was removed in Astro CLI v2: use astro bundle deploy [PATH] --deployment <Deployment id, name or link name>. " +
 		"PATH replaces --project-path, --deployment replaces the argument and --deployment-name, and --workspace replaces --workspace-id; " +
 		"--mount-path, --description, --wait and --wait-time are unchanged"

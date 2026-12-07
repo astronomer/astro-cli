@@ -46,7 +46,6 @@ var (
 	image              bool
 	imageName          string
 	deployDescription  string
-	deployDagBundle    string
 	noDagsBaseDir      bool
 	manifestDeployment string
 	manifestWorkspace  string
@@ -61,12 +60,12 @@ var (
   astro deploy <DEPLOYMENT_ID> --dags
 
   # Deploy only the Dags, to a named Dag bundle on the Deployment
-  astro deploy <DEPLOYMENT_ID> --dags --dag-bundle <BUNDLE_NAME>
+  astro bundle deploy --name <BUNDLE_NAME> --deployment <DEPLOYMENT_ID>
 
   # Deploy an image built on this machine, from any directory
   astro deploy <DEPLOYMENT_ID> --image-name <IMAGE_NAME>
 
-  # Deploy a dbt project, or another non-Dag bundle, from its own directory
+  # Deploy a dbt project, or another bundle mounted at a path, from its own directory
   astro bundle deploy <PATH> --deployment <DEPLOYMENT_ID>`
 
 	buildSecrets = []string{}
@@ -113,20 +112,16 @@ func NewDeployCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&deployOutput, "output", "o", string(cliout.FormatText), "Output format: text or json")
 	cmd.Flags().StringVar(&deployDescription, "description", "", "Add a description for more context on this deploy")
 	utils.AddBuildSecretFlag(cmd.Flags(), &buildSecrets)
-	// A named Dag bundle is a Dag-side choice, like --dags, so it sits in that
-	// help section. --dag-bundle-name is 1.x's spelling: v2's flags name the
-	// thing, not its field (--deployment, --workspace), and the Dag bundle's
-	// name is what `astro bundle create --name` set.
-	cmd.Flags().StringVar(&deployDagBundle, "dag-bundle", "", "Ship the Dags to this named Dag bundle on the Deployment instead of its default bundle. The bundle must already exist and be one deploys write (astro bundle create --name). Needs Airflow 3 and Dag deploys; not valid with --image. Default: the link's dag-bundle in pyproject.toml, else the default bundle")
-	utils.RefuseEmpty(cmd.Flags().Lookup("dag-bundle"))
-	utils.AddAlias(cmd.Flags(), "dag-bundle-name", "dag-bundle")
+	// A named Dag bundle is shipped to by astro bundle deploy --name, the one
+	// command that ships a bundle; 1.x's --dag-bundle-name here is a tombstone
+	// pointing there (cmd/removed_flags.go). A link's dag-bundle still steers
+	// this deploy's Dags.
 
 	annotateDeployFlag(cmd, "image", deployGroupImage)
 	annotateDeployFlag(cmd, imageNameFlag, deployGroupImage)
 	annotateDeployFlag(cmd, "build-secret", deployGroupImage)
 	annotateDeployFlag(cmd, "dags", deployGroupDAG)
 	annotateDeployFlag(cmd, "no-dags-base-dir", deployGroupDAG)
-	annotateDeployFlag(cmd, "dag-bundle", deployGroupDAG)
 	orderDeployFlagGroups(cmd)
 	applyPreferredFlagsIn(cmd)
 	return cmd
@@ -150,8 +145,9 @@ func NewDeployCmd() *cobra.Command {
 func deploy(cmd *cobra.Command, args []string) error {
 	// One walk routes the deploy and words its refusal.
 	where := utils.Locate(config.WorkingPath)
+	o := deployFlagOptions()
 	if where.AtRoot(config.WorkingPath) {
-		return deployManifest(cmd, args, &where)
+		return deployManifest(cmd, args, &where, &o)
 	}
 	if _, err := cliout.ParseFormat(deployOutput); err != nil {
 		return err
@@ -159,9 +155,51 @@ func deploy(cmd *cobra.Command, args []string) error {
 	// The value, not whether the flag was given: an empty --image-name=
 	// names no image, and would be a build.
 	if imageName != "" && where.None() {
-		return deployManifest(cmd, args, nil)
+		return deployManifest(cmd, args, nil, &o)
 	}
 	return utils.NoDeployableProject(where)
+}
+
+// manifestDeployOptions is what a project deploy ships and how: astro
+// deploy's flags (deployFlagOptions), or the Dags-only deploy astro bundle
+// deploy --name makes of its own.
+type manifestDeployOptions struct {
+	// deployment and workspace are --deployment and --workspace.
+	deployment string
+	workspace  string
+	output     string
+	// description is recorded on the deploy.
+	description string
+	// dagsOnly is --dags, imageOnly --image, and imageName --image-name.
+	dagsOnly  bool
+	imageOnly bool
+	imageName string
+	// dagBundle is the named Dag bundle the Dags ship to, "" for the link's
+	// dag-bundle, else the Deployment's default bundle. needDagBundle refuses
+	// the default: astro bundle deploy always means a named one.
+	dagBundle     string
+	needDagBundle bool
+	noDagsBaseDir bool
+	wait          bool
+	waitTime      time.Duration
+	buildSecrets  []string
+}
+
+// deployFlagOptions is astro deploy's flags, as the run parsed them.
+func deployFlagOptions() manifestDeployOptions {
+	return manifestDeployOptions{
+		deployment:    manifestDeployment,
+		workspace:     manifestWorkspace,
+		output:        deployOutput,
+		description:   deployDescription,
+		dagsOnly:      dags,
+		imageOnly:     image,
+		imageName:     imageName,
+		noDagsBaseDir: noDagsBaseDir,
+		wait:          waitForDeploy,
+		waitTime:      waitTime,
+		buildSecrets:  buildSecrets,
+	}
 }
 
 // refuseFlagCombinations stops a deploy given flags that cannot all apply,
@@ -173,23 +211,15 @@ func deploy(cmd *cobra.Command, args []string) error {
 //     outside a project, which ships the image alone.
 //
 // inProject is whether the deploy runs at a pyproject.toml project's root.
-func refuseFlagCombinations(cmd *cobra.Command, inProject bool) error {
-	if cmd.Flags().Changed("wait-time") && !waitForDeploy {
+func refuseFlagCombinations(cmd *cobra.Command, inProject bool, o *manifestDeployOptions) error {
+	if cmd.Flags().Changed("wait-time") && !o.wait {
 		return cliout.Usage(errors.New("cannot use --wait-time with --wait=false"))
-	}
-	if deployDagBundle != "" {
-		switch {
-		case image:
-			return cliout.Usage(errors.New("cannot use --dag-bundle with --image: an image-only deploy ships no Dags, so there is no bundle to ship them to"))
-		case imageName != "" && !inProject:
-			return cliout.Usage(errors.New("cannot use --dag-bundle with --image-name outside a pyproject.toml project: the image ships alone, with no Dags"))
-		}
 	}
 	if cmd.Flags().Changed("no-dags-base-dir") {
 		switch {
-		case image:
+		case o.imageOnly:
 			return cliout.Usage(errors.New("cannot use --no-dags-base-dir with --image: an image-only deploy ships no Dags"))
-		case imageName != "" && !inProject:
+		case o.imageName != "" && !inProject:
 			return cliout.Usage(errors.New("cannot use --no-dags-base-dir with --image-name outside a pyproject.toml project: the image ships alone, with no Dags"))
 		}
 	}
@@ -224,7 +254,7 @@ func hasLink(m *manifest.Manifest, name string) bool {
 // pyproject.toml project: there is no manifest, so the target is a Deployment id (the
 // argument or --deployment) or the workspace's pick, the login is the current
 // context's, and the image ships alone, with no DAGs.
-func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error {
+func deployManifest(cmd *cobra.Command, args []string, root *utils.Where, o *manifestDeployOptions) error {
 	inProject := root != nil
 	// The format is read before the flag refusals, so a bad --output is the
 	// usage error reported rather than whichever refusal came first. Every
@@ -232,11 +262,11 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 	// {"error","code","kind"} object on stdout: the root reports it
 	// (cliout.Execute). A script reading stdout to find out what went wrong is
 	// who these refusals exist for.
-	format, err := cliout.ParseFormat(deployOutput)
+	format, err := cliout.ParseFormat(o.output)
 	if err != nil {
 		return err
 	}
-	if err := refuseFlagCombinations(cmd, inProject); err != nil {
+	if err := refuseFlagCombinations(cmd, inProject, o); err != nil {
 		return err
 	}
 
@@ -266,7 +296,7 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 	//     whenever the project happened to declare a Dockerfile.
 	//
 	// One place, before anything is resolved or prompted for.
-	if err := refuseBuildSecret(cmd, m); err != nil {
+	if err := refuseBuildSecret(cmd, m, o); err != nil {
 		return manifestDeployErr(cmd, err)
 	}
 
@@ -285,9 +315,10 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 	if err != nil {
 		return manifestDeployErr(cmd, err)
 	}
+	login.workspaceFlag = o.workspace
 
 	// --workspace, or its 1.x spelling --workspace-id.
-	overrideWorkspace := manifestWorkspace
+	overrideWorkspace := o.workspace
 	// A token for one Workspace deploys to no other: refused before a request.
 	if err := astrosession.CheckWorkspace(overrideWorkspace, astrosession.SourceFlag); err != nil {
 		return manifestDeployErr(cmd, err)
@@ -328,7 +359,7 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 	if run.DeploymentSource == astrosession.SourceToken {
 		tokenID = run.Deployment
 	}
-	target := targetOrTokenDeployment(errOut, m, linkName, manifestDeployment, tokenID)
+	target := targetOrTokenDeployment(errOut, m, linkName, o.deployment, tokenID)
 	noteIgnoredDeploymentEnv(errOut, m, interactive, linkName, target)
 	res, err := manifestdeploy.Run(manifestdeploy.Request{
 		ProjectDir:       config.WorkingPath,
@@ -338,23 +369,24 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 		WorkspaceID:      overrideWorkspace,
 		ContextWorkspace: run.Workspace,
 		NoWorkspace:      run.Missing(),
-		DagsOnly:         dags,
+		DagsOnly:         o.dagsOnly,
 		// Outside a project the image ships alone: there are no DAGs here.
-		Image:         image,
+		Image:         o.imageOnly,
 		ImageAlone:    !inProject,
-		ImageName:     imageName,
-		Description:   deployDescription,
+		ImageName:     o.imageName,
+		Description:   o.description,
 		Context:       cmd.Context(),
-		Wait:          waitForDeploy,
-		WaitTime:      waitTime,
-		NoDagsBaseDir: noDagsBaseDir,
-		DagBundle:     deployDagBundle,
+		Wait:          o.wait,
+		WaitTime:      o.waitTime,
+		NoDagsBaseDir: o.noDagsBaseDir,
+		DagBundle:     o.dagBundle,
+		NeedDagBundle: o.needDagBundle,
 		Interactive:   interactive,
 		// Astro CLI 1.x's resolution, so a CI job setting BUILD_SECRET_INPUT
 		// keeps working across the version boundary rather than silently
 		// losing its secrets on the day the project converts. With neither the
 		// flag nor the variable, the manifest's build-secrets apply.
-		BuildSecrets: util.ResolveProjectBuildSecrets(buildSecrets, secretSpecs),
+		BuildSecrets: util.ResolveProjectBuildSecrets(o.buildSecrets, secretSpecs),
 		// The runtime build is checked against the catalog where the image is
 		// about to be built from it. Its warnings go to stderr, so a json run's
 		// stdout stays the one result object.
@@ -399,8 +431,8 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 				return
 			}
 			announceDeployTarget(errOut, target)
-			if !dags && imageName != "" {
-				fmt.Fprintf(errOut, "Deploying prebuilt image %s…\n", imageName)
+			if !o.dagsOnly && o.imageName != "" {
+				fmt.Fprintf(errOut, "Deploying prebuilt image %s…\n", o.imageName)
 			}
 		},
 		OnBuild: func() {
@@ -414,9 +446,9 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 		return manifestDeployErr(cmd, err)
 	}
 
-	deployNotes(recap, m, &res)
+	deployNotes(recap, m, &res, o)
 	if !inProject {
-		w := imageAloneWarning(&res, imageName)
+		w := imageAloneWarning(&res, o.imageName)
 		warnings = append(warnings, w)
 		recap.Warn(w)
 	}
@@ -426,14 +458,14 @@ func deployManifest(cmd *cobra.Command, args []string, root *utils.Where) error 
 
 // deployNotes gives the notes a finished deploy has: no commit recorded, and a
 // link's dag-bundle that a deploy shipping no Dags did not use.
-func deployNotes(recap *cliout.Recap, m *manifest.Manifest, res *manifestdeploy.Result) {
+func deployNotes(recap *cliout.Recap, m *manifest.Manifest, res *manifestdeploy.Result, o *manifestDeployOptions) {
 	if res.Git.Uncommitted {
 		recap.Note("the project has uncommitted changes, so this deploy records no git commit")
 	}
-	if note := projectGitMetadataOffNote(m, imageName); note != "" {
+	if note := projectGitMetadataOffNote(m, o.imageName); note != "" {
 		recap.Note(note)
 	}
-	if note := skippedLinkDagBundleNote(m, res.LinkName, image); note != "" {
+	if note := skippedLinkDagBundleNote(m, res.LinkName, o.imageOnly); note != "" {
 		recap.Note(note)
 	}
 }
@@ -697,6 +729,9 @@ type deployLogin struct {
 	// ctx is the run's context, which the Deployment lookup behind the deploy
 	// prompt stops on; nil (a test) is Background.
 	ctx context.Context
+	// workspaceFlag is the --workspace the run named, so a refusal can say
+	// the Workspace came from the flag.
+	workspaceFlag string
 }
 
 // selection is the login whose Workspace the run's selection is read from,
@@ -827,7 +862,7 @@ func (d manifestDeployer) workspaceSource(ws string) astrosession.Source {
 	if ws == "" {
 		return astrosession.SourceNone
 	}
-	if manifestWorkspace == ws {
+	if d.login != nil && d.login.workspaceFlag == ws {
 		return astrosession.SourceFlag
 	}
 	if m := manifestHere(); m != nil && m.Astro.Workspace == ws {
@@ -980,17 +1015,17 @@ func (d manifestDeployer) DeployImage(in *manifestdeploy.ImageDeploy) (manifestd
 // comment where it is called): the flag where nothing is built, or a secret
 // a generated build cannot mount. m is nil only for an --image-name deploy
 // outside a project, which the second case stops first.
-func refuseBuildSecret(cmd *cobra.Command, m *manifest.Manifest) error {
+func refuseBuildSecret(cmd *cobra.Command, m *manifest.Manifest, o *manifestDeployOptions) error {
 	if !cmd.Flags().Changed("build-secret") {
 		return nil
 	}
 	switch {
-	case dags:
+	case o.dagsOnly:
 		return errors.New("--build-secret has no effect with --dags: a dags-only deploy builds no image")
-	case imageName != "":
+	case o.imageName != "":
 		return errors.New("--build-secret has no effect with --image-name: the image is already built")
 	case m.Astro.Dockerfile == "":
-		return util.CheckGeneratedBuildSecrets(buildSecrets)
+		return util.CheckGeneratedBuildSecrets(o.buildSecrets)
 	}
 	return nil
 }

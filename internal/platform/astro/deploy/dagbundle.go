@@ -13,7 +13,7 @@ import (
 // dagBundleNeedsDagDeployMsg refuses a named Dag bundle on a Deployment with
 // Dag deploys off, which takes its Dags from the image and has no bundles to
 // target.
-const dagBundleNeedsDagDeployMsg = "--dag-bundle ships the Dags to a named Dag bundle, but Deployment %[1]s has Dag deploys off and takes its Dags from the image. Enable Dag deploys with 'astro deployment update %[1]s --dag-deploy enable', or deploy without --dag-bundle"
+const dagBundleNeedsDagDeployMsg = "astro bundle deploy --name ships the Dags to a named Dag bundle, but Deployment %[1]s has Dag deploys off and takes its Dags from the image. Enable Dag deploys with 'astro deployment update %[1]s --dag-deploy enable', or deploy the project with astro deploy"
 
 // DagBundle names the Dag bundle a deploy ships its Dags to instead of the
 // Deployment's default one, with the v1alpha1 client that reaches it: only
@@ -22,7 +22,7 @@ type DagBundle struct {
 	Name   string
 	Client astrov1alpha1.APIClient
 	// Link is the manifest link whose dag-bundle named it, "" when
-	// --dag-bundle did, so a refusal can say where the name was set.
+	// --name did, so a refusal can say where the name was set.
 	Link string
 }
 
@@ -30,7 +30,7 @@ type DagBundle struct {
 // pyproject.toml.
 func (b DagBundle) setting() string {
 	if b.Link == "" {
-		return "--dag-bundle"
+		return "--name"
 	}
 	return fmt.Sprintf("dag-bundle = %q under [tool.astro.deployments.%s] in pyproject.toml", b.Name, b.Link)
 }
@@ -41,7 +41,7 @@ func (b DagBundle) explain(err error) error {
 	if b.Link == "" {
 		return err
 	}
-	return fmt.Errorf("%w (the bundle comes from %s: fix the name, remove the key, or pass --dag-bundle to name another)", err, b.setting())
+	return fmt.Errorf("%w (the bundle comes from %s: fix the name, remove the key, or name another with astro bundle deploy --name)", err, b.setting())
 }
 
 // checkDagBundle holds a deploy to the named Dag bundle to what it needs
