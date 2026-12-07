@@ -164,19 +164,25 @@ func IsTerminalWriter(w io.Writer) bool {
 	if forceTerminalWriters.Load() {
 		return true
 	}
+	f, ok := Underlying(w).(*os.File)
+	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
+}
+
+// Underlying is the writer w writes through to: w without the guard a text
+// renderer wraps a terminal in (TerminalWriter) and without the notices
+// WithNotices attached. It is what a question about where output goes (is it
+// a terminal, is it stdout) is asked of.
+func Underlying(w io.Writer) io.Writer {
 	for {
 		switch x := w.(type) {
 		case *TerminalWriter:
 			w = x.W
-			continue
 		case noticed:
 			w = x.Writer
-			continue
+		default:
+			return w
 		}
-		break
 	}
-	f, ok := w.(*os.File)
-	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
 }
 
 // noticed is a writer that knows where the notices about what it carries go.
