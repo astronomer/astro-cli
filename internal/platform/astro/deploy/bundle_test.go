@@ -251,6 +251,19 @@ func (s *BundleSuite) TestBundleDeploy_GitMetadataGenericProvider() {
 	s.mockV1Client.AssertExpectations(s.T())
 }
 
+func (s *BundleSuite) TestReadHeadGitMetadata_RelativeBundlePath() {
+	gitPath := s.createTestGitRepository(false)
+	defer os.RemoveAll(gitPath)
+	require.NoError(s.T(), os.MkdirAll(filepath.Join(gitPath, "dbt", "proj"), 0o755))
+	s.T().Chdir(gitPath)
+
+	deployGit, _ := readHeadGitMetadata(filepath.Join("dbt", "proj"))
+	require.NotNil(s.T(), deployGit)
+	require.NotNil(s.T(), deployGit.Path)
+	assert.Equal(s.T(), "dbt/proj", *deployGit.Path)
+	assert.NotNil(s.T(), deployGit.CommitUrl)
+}
+
 // --git-metadata=false: a bundle in a git checkout records no commit.
 func (s *BundleSuite) TestBundleDeploy_GitMetadataOff() {
 	gitPath := s.createTestGitRepository(false)

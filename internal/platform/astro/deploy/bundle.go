@@ -476,7 +476,7 @@ func readHeadGitMetadata(bundlePath string) (deployGit *astrov1.CreateDeployGitR
 	deployGit = &astrov1.CreateDeployGitRequest{}
 
 	// get the path of the bundle within the repository
-	path, err := git.GetLocalRepositoryPathPrefix(bundlePath, bundlePath)
+	path, err := git.GetLocalRepositoryPathPrefix("", bundlePath)
 	if err != nil {
 		logger.Debugf("Failed to retrieve local repository path prefix, skipping Git metadata retrieval: %s", err)
 		return nil, ""
