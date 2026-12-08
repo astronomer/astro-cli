@@ -81,7 +81,7 @@ func ParseFormat(s string, extras ...Format) (Format, error) {
 // root's, which Execute sets) is consulted. On a root there is no parent, and
 // Execute's handling takes over when it runs the tree, replacing this func.
 func AddOutputFlag(cmd *cobra.Command, target *Format, extras ...Format) {
-	usage := "Output format: " + listFormats(extras)
+	usage := "Output format: " + listFormats(extras) + ". " + JSONStyleHelp
 	*target = FormatText
 	cmd.PersistentFlags().VarP(&formatValue{target: target, extras: extras}, "output", "o", usage)
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
@@ -309,6 +309,10 @@ func StyleFor(w io.Writer) Style { return styleFor(IsTerminal(w), os.Getenv(JSON
 
 // JSONStyleEnv names the environment variable that overrides StyleFor.
 const JSONStyleEnv = "ASTRO_JSON_STYLE"
+
+// JSONStyleHelp is the sentence every --output flag's help ends with, so a
+// person or an agent reading any command's help finds JSONStyleEnv.
+const JSONStyleHelp = "Set " + JSONStyleEnv + " to compact or pretty to pick the json layout"
 
 // The values JSONStyleEnv takes.
 const (
