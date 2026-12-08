@@ -43,8 +43,9 @@ func AddFlag(fs *pflag.FlagSet) {
 }
 
 // Refusal is the one place a run's interaction mode is decided. It returns why
-// this run may not ask a question, or "" when it may; the reason finishes the
-// sentence "this command needs to ask X; ..." in the refusal.
+// this run may not ask a question, or "" when it may; the reason is the middle
+// clause of the refusal, "this command needs to ask a question; <reason>; pass
+// --yes. The question: ..." (RequiredError).
 //
 // A run is non-interactive when --output is json; when stdin or stderr is not a
 // terminal, since a question needs a person at both, one to answer and one to

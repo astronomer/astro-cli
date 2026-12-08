@@ -104,13 +104,6 @@ func (e *RequiredError) Error() string {
 	if e.err != nil {
 		return e.err.Error()
 	}
-	asked := "for an answer"
-	switch prompt := strings.TrimRight(Plain(e.Prompt), ": >"); {
-	case e.About != "":
-		asked = "for " + e.About
-	case prompt != "":
-		asked = quotePlain(prompt)
-	}
 	answer := "pass the answer as a flag"
 	if e.Flag != "" {
 		answer = "pass " + e.Flag
@@ -119,7 +112,17 @@ func (e *RequiredError) Error() string {
 	if reason == "" {
 		reason = "this run cannot ask"
 	}
-	return fmt.Sprintf("this command needs to ask %s; %s; %s", asked, reason, answer)
+	// The question itself ends the message, after "The question:", rather
+	// than being quoted in the middle of it: quotes there turn into \" in
+	// every json error object, and the end of the message is all the
+	// delimiter the question needs.
+	switch prompt := strings.TrimRight(Plain(e.Prompt), ": >"); {
+	case e.About != "":
+		return fmt.Sprintf("this command needs to ask for %s; %s; %s", e.About, reason, answer)
+	case prompt != "":
+		return fmt.Sprintf("this command needs to ask a question; %s; %s. The question: %s", reason, answer, prompt)
+	}
+	return fmt.Sprintf("this command needs to ask for an answer; %s; %s", reason, answer)
 }
 
 func (e *RequiredError) Unwrap() error { return e.err }
