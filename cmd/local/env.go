@@ -566,7 +566,7 @@ func newEnvListCmd(c *cli, scope *scopeFlags, only localenv.Kind, short string) 
 		long = "List every value declared in pyproject.toml and where it resolves from, and every " +
 			"value a start passes to this project that is not declared. Airflow gets both. " +
 			"Declaring a name makes every copy of the project require it, and linking limits which " +
-			"projects a global reaches. Declared values come first. The STATUS column says ok for a row that needs nothing done, and marks the rows that need attention: declared but " +
+			"projects a global reaches. Declared values come first. The STATUS column shows set for a row that needs nothing done, and marks the rows that need attention: declared but " +
 			"missing, declared but not set (optional), not declared, not linked to this project, or invalid key. " +
 			"SOURCE is blank for a value nothing sets, except one declared to come from the cloud vault, which names it. On a terminal, the commands " +
 			"that settle them follow the table as next steps (ASTRO_GUIDANCE_DISABLED=1 turns them " +
@@ -1378,7 +1378,7 @@ func renderEnvList(w io.Writer, items []localenv.ListItem, inProject, wide bool)
 		// unknown as easily as fine.
 		state, wideState := n.state, n.wideState
 		if n.kind == statusNone {
-			state, wideState = statusOK, statusOK
+			state, wideState = statusSet, statusSet
 		}
 		row := fmt.Sprintf("%s\t%s\t%s\t%s", localenv.Noun(it.Kind), it.Name, source, state)
 		if wide {
@@ -1392,8 +1392,8 @@ func renderEnvList(w io.Writer, items []localenv.ListItem, inProject, wide bool)
 	return tw.Flush()
 }
 
-// statusOK is the STATUS of a row that needs no attention (statusNone).
-const statusOK = "ok"
+// statusSet is the STATUS of a row that needs no attention (statusNone).
+const statusSet = "set"
 
 // statusKind is what a list row's STATUS says about it.
 type statusKind int
