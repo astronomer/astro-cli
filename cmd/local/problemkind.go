@@ -6,6 +6,7 @@ import (
 
 	"github.com/astronomer/astro-cli/cmd/cliout"
 	"github.com/astronomer/astro-cli/internal/instancelocate"
+	"github.com/astronomer/astro-cli/internal/plan"
 	"github.com/astronomer/astro-cli/internal/project"
 	"github.com/astronomer/astro-cli/pkg/localrt"
 	"github.com/astronomer/astro-cli/pkg/scaffold"
@@ -69,6 +70,12 @@ const (
 	// KindAirflowUnavailable: Astro reports the Deployment healthy, but its
 	// Airflow is not answering yet, as after a wake-up or deploy. Transient.
 	KindAirflowUnavailable cliout.ProblemKind = "airflow_unavailable"
+	// KindEnvMissing: the project declares values that pyproject.toml requires
+	// and this machine has no source for, so a start (or a run or shell that
+	// reads the workspace's values) will not go ahead. The same name astro
+	// local check publishes for each such value. Not transient: the values
+	// have to be set, or the start told to go without them (--allow-missing).
+	KindEnvMissing cliout.ProblemKind = "env_missing"
 )
 
 // ProblemKinds maps a core command's failure to the name it publishes under. The root
@@ -112,6 +119,10 @@ var ProblemKinds = cliout.Kinds{
 	{Kind: KindDeploymentDeploying, Match: cliout.Sentinel(instancelocate.ErrDeploymentDeploying)},
 	{Kind: KindDeploymentUnhealthy, Match: cliout.Sentinel(instancelocate.ErrDeploymentUnhealthy)},
 	{Kind: KindAirflowUnavailable, Match: cliout.Sentinel(instancelocate.ErrAirflowUnavailable)},
+	{Kind: KindEnvMissing, Match: func(err error) bool {
+		var missing *plan.MissingEnvError
+		return errors.As(err, &missing)
+	}},
 }
 
 // errNotFound and errExists mark the two predictable failures of a command

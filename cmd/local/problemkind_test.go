@@ -14,6 +14,7 @@ import (
 
 	"github.com/astronomer/astro-cli/cmd/cliout"
 	"github.com/astronomer/astro-cli/internal/instancelocate"
+	"github.com/astronomer/astro-cli/internal/plan"
 	"github.com/astronomer/astro-cli/internal/project"
 	"github.com/astronomer/astro-cli/pkg/localrt"
 )
@@ -43,6 +44,7 @@ func sampleFor(kind cliout.ProblemKind) (error, bool) {
 		KindDeploymentDeploying:      &instancelocate.UnavailableError{State: instancelocate.ErrDeploymentDeploying},
 		KindDeploymentUnhealthy:      &instancelocate.UnavailableError{State: instancelocate.ErrDeploymentUnhealthy},
 		KindAirflowUnavailable:       &instancelocate.UnavailableError{State: instancelocate.ErrAirflowUnavailable},
+		KindEnvMissing:               &plan.MissingEnvError{Project: "/p"},
 	}
 	s, ok := samples[kind]
 	return s, ok
@@ -92,6 +94,7 @@ func TestProblemKindOrderIsPinned(t *testing.T) {
 		KindDeploymentDeploying,
 		KindDeploymentUnhealthy,
 		KindAirflowUnavailable,
+		KindEnvMissing,
 	}
 	if len(ProblemKinds) != len(want) {
 		t.Fatalf("%d kinds in the table, %d pinned here", len(ProblemKinds), len(want))

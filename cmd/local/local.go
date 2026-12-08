@@ -423,7 +423,7 @@ func (c *cli) startProject(ctx context.Context, opts plan.Options, buildSecretFl
 	}
 	built, err := plan.Build(wd, opts)
 	if err != nil {
-		return nil, c.reportBuildError(r, err)
+		return nil, c.reportBuildError(ctx, r, err)
 	}
 	c.warnManifest(r, built.ManifestWarnings)
 	warnPython(r, built.PythonNote)
@@ -731,11 +731,15 @@ func emitWarning(r cliout.Renderer, e event) {
 // reportBuildError renders a plan-build failure. A *plan.MissingEnvError in
 // json mode emits its structured payload on stdout; every failure is returned
 // so the exit code is non-zero and the runner prints the message.
-func (c *cli) reportBuildError(r cliout.Renderer, err error) error {
+//
+// The payload is the error object Execute would publish for this failure, as
+// it would derive it (the exit status and the kind), with the list besides.
+func (c *cli) reportBuildError(ctx context.Context, r cliout.Renderer, err error) error {
 	var missing *plan.MissingEnvError
 	if errors.As(err, &missing) && r.Format == cliout.FormatJSON {
+		payload := missing.Payload(cliout.ExitCode(ctx, err), string(ProblemKinds.Of(err)))
 		//nolint:errcheck // the returned err is what fails the command
-		r.Emit(missing.Payload(), func(io.Writer) error { return nil })
+		r.Emit(payload, func(io.Writer) error { return nil })
 		// The payload is the JSON error object; mark it so the root's error report
 		// (cliout.Execute) does not print a second, plainer one over it.
 		return cliout.JSONShown(err)
@@ -875,7 +879,7 @@ func (c *cli) restartProject(ctx context.Context, o restartOptions) (*plan.Built
 		WorkspaceID:       emenv.WorkspaceID,
 	})
 	if err != nil {
-		return nil, c.reportBuildError(r, err)
+		return nil, c.reportBuildError(ctx, r, err)
 	}
 	af, err := c.attach()
 	if err != nil {
@@ -1323,7 +1327,7 @@ func (c *cli) environment(ctx context.Context, withWorkspace, noSync bool) (loca
 	}
 	if withWorkspace && len(workspace) > 0 {
 		r := c.renderer()
-		return nil, c.reportBuildError(r, &plan.MissingEnvError{
+		return nil, c.reportBuildError(ctx, r, &plan.MissingEnvError{
 			Project: built.Project.Dir,
 			Missing: workspace,
 			Next:    "provide them and run the command again, or run it without --" + flagWithWorkspace + ".",
