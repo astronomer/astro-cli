@@ -164,6 +164,10 @@ func (d *DockerImage) Build(dockerfilePath string, buildSecrets []string, buildC
 	return nil
 }
 
+// pytestCopyDirs are the project dirs copied into the astro-pytest container.
+// .astro is included because it is dockerignored on some machines.
+var pytestCopyDirs = []string{"dags", "tests", "plugins", "include", ".astro"}
+
 func (d *DockerImage) Pytest(pytestFile, airflowHome, envFile, testHomeDirectory string, pytestArgs []string, htmlReport bool, buildConfig airflowTypes.ImageBuildConfig) (string, error) {
 	// delete container
 	containerRuntime, err := runtimes.GetContainerRuntimeBinary()
@@ -184,13 +188,6 @@ func (d *DockerImage) Pytest(pytestFile, airflowHome, envFile, testHomeDirectory
 		"-i",
 		"--name",
 		"astro-pytest",
-	}
-	// Bind-mount the project dirs, as astro dev start does, so files pytest
-	// writes to include/ (junit xml, coverage) stay on the host.
-	for _, dir := range []string{"dags", "tests", "plugins", "include"} {
-		if exists, _ := util.Exists(airflowHome + "/" + dir); exists {
-			args = append(args, "-v", airflowHome+"/"+dir+":/usr/local/airflow/"+dir+":z")
-		}
 	}
 	fileExist, err := util.Exists(airflowHome + "/" + envFile)
 	if err != nil {
@@ -217,10 +214,20 @@ func (d *DockerImage) Pytest(pytestFile, airflowHome, envFile, testHomeDirectory
 		return "", err
 	}
 
-	// .astro is dockerignored on some machines, so copy it explicitly.
-	docErr := cmdExec(containerRuntime, stdout, stderr, "cp", airflowHome+"/.astro", "astro-pytest:/usr/local/airflow/")
-	if docErr != nil {
-		return "", docErr
+	// Copy the project dirs in with docker cp rather than bind-mounting them.
+	// Bind mounts are resolved on the Docker host, so with a remote daemon
+	// (Jenkins, CircleCI setup_remote_docker, DOCKER_HOST=tcp://...) they come
+	// up empty. docker cp goes through the Docker API and works either way.
+	// It also picks up host edits made since the image was last built.
+	for _, dir := range pytestCopyDirs {
+		srcPath := airflowHome + "/" + dir
+		if exists, _ := util.Exists(srcPath); !exists {
+			continue
+		}
+		docErr := cmdExec(containerRuntime, stdout, stderr, "cp", srcPath, "astro-pytest:/usr/local/airflow/")
+		if docErr != nil {
+			return "", docErr
+		}
 	}
 
 	// start pytest container
@@ -247,6 +254,13 @@ func (d *DockerImage) Pytest(pytestFile, airflowHome, envFile, testHomeDirectory
 		if cpErr != nil {
 			logger.Debugf("Error copying dag-test-report.html file from the pytest container: %s", cpErr.Error())
 		}
+	}
+
+	// Copy include/ back to the host before the container is removed. The docs
+	// tell users to write test artifacts (junit xml, coverage) there.
+	cpErr := cmdExec(containerRuntime, nil, stderr, "cp", "astro-pytest:/usr/local/airflow/include/.", airflowHome+"/include")
+	if cpErr != nil {
+		logger.Debugf("Error copying include/ from the pytest container: %s", cpErr.Error())
 	}
 
 	// delete container

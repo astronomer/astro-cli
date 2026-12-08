@@ -257,21 +257,61 @@ func (s *Suite) TestDockerImagePytest() {
 		s.Error(err)
 	})
 
-	s.Run("include bind-mounted", func() {
+	s.Run("project dirs copied in, not bind-mounted", func() {
 		home := s.T().TempDir()
+		s.NoError(os.Mkdir(home+"/dags", os.ModePerm))
 		s.NoError(os.Mkdir(home+"/include", os.ModePerm))
 
 		var createArgs []string
+		var copiedIn []string
 		cmdExec = func(cmd string, stdout, stderr io.Writer, args ...string) error {
-			if args[0] == "create" {
+			switch {
+			case args[0] == "create":
 				createArgs = args
+			case args[0] == "cp" && args[2] == "astro-pytest:/usr/local/airflow/":
+				copiedIn = append(copiedIn, args[1])
 			}
 			return nil
 		}
 		_, err = handler.Pytest("", home, "", "", []string{}, false, options)
 		s.NoError(err)
-		s.Contains(createArgs, home+"/include:/usr/local/airflow/include:z")
-		s.NotContains(createArgs, home+"/dags:/usr/local/airflow/dags:z")
+		s.NotContains(createArgs, "-v")
+		s.Equal([]string{home + "/dags", home + "/include"}, copiedIn)
+	})
+
+	s.Run("include copied back to host", func() {
+		home := s.T().TempDir()
+
+		var copiedBack, started, removed bool
+		cmdExec = func(cmd string, stdout, stderr io.Writer, args ...string) error {
+			switch {
+			case args[0] == "cp" && args[1] == "astro-pytest:/usr/local/airflow/include/." && args[2] == home+"/include":
+				s.True(started, "include/ must be copied back after the tests run")
+				s.False(removed, "include/ must be copied back before the container is removed")
+				copiedBack = true
+			case args[0] == "start":
+				started = true
+				return errMock // copy back even when tests fail
+			case args[0] == "rm" && started:
+				removed = true
+			}
+			return nil
+		}
+		_, err = handler.Pytest("", home, "", "", []string{}, false, options)
+		s.Error(err)
+		s.True(copiedBack)
+	})
+
+	s.Run("copy-back error is not fatal", func() {
+		home := s.T().TempDir()
+		cmdExec = func(cmd string, stdout, stderr io.Writer, args ...string) error {
+			if args[0] == "cp" && args[1] == "astro-pytest:/usr/local/airflow/include/." {
+				return errMock
+			}
+			return nil
+		}
+		_, err = handler.Pytest("", home, "", "", []string{}, false, options)
+		s.NoError(err)
 	})
 
 	s.Run("pytest error", func() {
