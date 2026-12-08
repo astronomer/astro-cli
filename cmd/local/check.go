@@ -130,7 +130,7 @@ func (c *cli) runTargetCheck(ctx context.Context, targets []string, strict bool)
 	r := c.renderer()
 	for _, t := range targets {
 		if !checks.KnownTarget(t) {
-			return blocked(r, fmt.Errorf("unknown target %q (supported: astro, mwaa, composer)", t))
+			return blocked(r, cliout.Usage(fmt.Errorf("unknown target %q (supported: astro, mwaa, composer)", t)))
 		}
 	}
 	project, err := c.projectPath()
@@ -908,16 +908,29 @@ func blocked(r cliout.Renderer, err error) error {
 
 // checkBlocked is the line `astro local check` publishes when it cannot run
 // at all. Named rather than anonymous so the schema pins can hold it.
+//
+// Beside the event and the message it is the error object every failure
+// publishes (cliout.ErrorObject), so a consumer that reads error, code and kind
+// reads this as it reads any other failure. Error repeats Message, which stays
+// for the consumers that already read it; Code is the exit status, 2; Kind is
+// set when the CLI can name the failure (no_project, usage for an unknown
+// target) and absent otherwise.
 type checkBlocked struct {
 	Event   string `json:"event"`
 	Message string `json:"message"`
+	cliout.ErrorObject
 }
 
 // renderCheckBlocked writes the reason check could not reach a verdict. In
 // json mode it is a single structured line; in text mode, the guidance.
 func renderCheckBlocked(r cliout.Renderer, err error) error {
 	msg := err.Error()
-	return r.EmitEvent(checkBlocked{Event: "error", Message: msg}, func(w io.Writer) error {
+	blocked := checkBlocked{
+		Event:       "error",
+		Message:     msg,
+		ErrorObject: cliout.ErrorObject{Error: msg, Code: checks.ExitEnvNotReady, Kind: ProblemKinds.Of(err)},
+	}
+	return r.EmitEvent(blocked, func(w io.Writer) error {
 		_, werr := fmt.Fprintln(w, msg)
 		return werr
 	})

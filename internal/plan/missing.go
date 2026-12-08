@@ -60,15 +60,28 @@ type MissingValue struct {
 // schema pins in cmd/local can hold. Its own doc says it is for an agent to
 // act on, which makes it exactly the kind of shape that must not drift
 // unnoticed.
+//
+// It is the error object every failure publishes, error, code and kind first,
+// with the project and the list besides, so a consumer that reads only those
+// three keys reads it as it reads any other failure. Code and Kind are the
+// caller's to fill in, from the error the run returns (cmd/local's
+// reportBuildError): plan does not know the exit status or the kind table, and
+// a payload that guessed them could drift from what the run exits with.
 type MissingPayload struct {
-	Error   string         `json:"error"`
+	Error string `json:"error"`
+	// Code is the process exit status the failure ends with.
+	Code int `json:"code"`
+	// Kind is the stable name for this failure, env_missing: the name
+	// astro local check publishes for each such value.
+	Kind    string         `json:"kind"`
 	Project string         `json:"project"`
 	Missing []MissingValue `json:"missing"`
 }
 
 // Payload is the --output json shape: the same data the message renders, plus
-// the set command per value, structured for a coding agent to act on.
-func (e *MissingEnvError) Payload() any {
+// the set command per value, structured for a coding agent to act on. Its Code
+// and Kind are left for the caller to set.
+func (e *MissingEnvError) Payload() MissingPayload {
 	out := make([]MissingValue, 0, len(e.Missing))
 	for i := range e.Missing {
 		out = append(out, MissingValue{Missing: e.Missing[i], SetCommand: setHint(&e.Missing[i])})

@@ -1,4 +1,7 @@
 {
   "event": "x",
-  "message": "x"
+  "message": "x",
+  "error": "x",
+  "code": -1,
+  "kind": "x"
 }

@@ -254,8 +254,8 @@ func TestMissingEnvError(t *testing.T) {
 			t.Errorf("message missing %q:\n%s", want, msg)
 		}
 	}
-	if err.Payload() == nil {
-		t.Error("Payload is nil")
+	if got := err.Payload(); len(got.Missing) != 2 || got.Project != err.Project {
+		t.Errorf("Payload = %+v, want both values for the project", got)
 	}
 }
 

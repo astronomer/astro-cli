@@ -210,7 +210,7 @@ Under `--output json`, a command that fails writes one object on stdout, and no 
 
 Some failures publish something else instead, and a consumer has to expect them (neither adds a second object):
 
-- a command that already wrote a richer structured payload (`cliout.JSONShown`): a start blocked on missing env values publishes that list;
+- a command that already wrote a richer structured payload (`cliout.JSONShown`). Where that payload stands in for the error object it is the error object with more keys: a start blocked on missing env values publishes `error`, `code` (1) and `kind` (`env_missing`) with its `project` and the `missing` list besides, and `astro local check` refused before it reached a verdict (not in a project, a manifest that will not load, an unknown target) publishes one `{"event": "error"}` line that carries `error`, `code` (2) and, where the CLI can name the failure, `kind`, beside its `message`. Where it is a result that was published before the failure (`astro deployment variable create` and `update` with an input that became no variable, a `--wait` that ran out after the Deployment was created), it is that result as it is, with the exit status 1 and no `kind`: the object is the Deployment or the per-input report, and a script reads the exit status;
 - a command that carries its own exit code (`cliout.ExitError`): `astro local check` publishes its NDJSON summary, `astro af runs trigger-wait`, `astro af runs wait` and `astro af tasks wait` their result, and `astro local run` exits with the child's code.
 
 #### Marking a usage error, and opting out of the help pointer
@@ -318,6 +318,7 @@ The command-specific 2s predate the usage 2. A script that runs one of those com
 | `unsupported_base` | the image base is not one this mode can run |
 | `database_newer_than_airflow` | the metadata database was migrated by a newer Airflow (Docker mode) |
 | `not_running` | nothing is running for this project |
+| `env_missing` | the project declares values that pyproject.toml requires and this machine has no source for, so the start (or `run` and `shell` with `--with-workspace`) did not go ahead. `astro local check` reports each such value under the same name |
 | `deployment_hibernating`, `deployment_deploying`, `deployment_unhealthy`, `airflow_unavailable` | an Astro Deployment's Airflow did not answer (see [instances.md](instances.md#when-a-deployments-airflow-does-not-answer)); `deployment_hibernating` is also `astro deploy` refused because the Deployment is hibernating (see [deploy.md](deploy.md#1-image-deploys) and [Dags-only deploys](deploy.md#2-dags-only-deploys)); `deployment_deploying` and `airflow_unavailable` mean try again |
 | `unauthenticated` | no usable Astro login: none was made, the API refused the token (401), one was needed and a run under `--output json` may not start a browser login, the saved login expired and could not be renewed, the home config did not parse (the message names the file), `ASTRO_API_TOKEN` is malformed, expired or has no permissions, or the environment holds both of the retired `ASTRONOMER_KEY_ID` and `ASTRONOMER_KEY_SECRET` and no API token (the message names `ASTRO_API_TOKEN`) |
 | `forbidden` | the login lacks the permission this needs (403) |

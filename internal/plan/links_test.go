@@ -50,7 +50,7 @@ func TestNoLinkIndexLeavesTheStartGateUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const wantPayload = `{"error":"this project is missing values that pyproject.toml requires and this machine does not set","project":"` + "%s" + `","missing":[{"section":"env_var","name":"ABSENT","env_key":"ABSENT","set_command":"astro local env variable set ABSENT --project"}]}`
+	const wantPayload = `{"error":"this project is missing values that pyproject.toml requires and this machine does not set","code":0,"kind":"","project":"` + "%s" + `","missing":[{"section":"env_var","name":"ABSENT","env_key":"ABSENT","set_command":"astro local env variable set ABSENT --project"}]}`
 	if got, want := string(payload), jsonf(wantPayload, dir); got != want {
 		t.Errorf("gate payload changed:\n got: %s\nwant: %s", got, want)
 	}
