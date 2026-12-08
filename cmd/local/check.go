@@ -900,10 +900,11 @@ func checkSummaryLine(s checkSummary) string {
 // a check, so a CI job branching on the two must never see it for "you are not
 // in a project directory".
 func blocked(r cliout.Renderer, err error) error {
-	if rerr := renderCheckBlocked(r, err); rerr != nil {
+	const code = checks.ExitEnvNotReady
+	if rerr := renderCheckBlocked(r, err, code); rerr != nil {
 		return rerr
 	}
-	return &cliout.ExitError{Code: checks.ExitEnvNotReady}
+	return &cliout.ExitError{Code: code}
 }
 
 // checkBlocked is the line `astro local check` publishes when it cannot run
@@ -922,13 +923,14 @@ type checkBlocked struct {
 }
 
 // renderCheckBlocked writes the reason check could not reach a verdict. In
-// json mode it is a single structured line; in text mode, the guidance.
-func renderCheckBlocked(r cliout.Renderer, err error) error {
+// json mode it is a single structured line; in text mode, the guidance. code is
+// the exit status blocked returns, passed in so the line cannot name another.
+func renderCheckBlocked(r cliout.Renderer, err error, code int) error {
 	msg := err.Error()
 	blocked := checkBlocked{
 		Event:       "error",
 		Message:     msg,
-		ErrorObject: cliout.ErrorObject{Error: msg, Code: checks.ExitEnvNotReady, Kind: ProblemKinds.Of(err)},
+		ErrorObject: cliout.ErrorObject{Error: msg, Code: code, Kind: ProblemKinds.Of(err)},
 	}
 	return r.EmitEvent(blocked, func(w io.Writer) error {
 		_, werr := fmt.Fprintln(w, msg)

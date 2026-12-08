@@ -63,8 +63,8 @@ type MissingValue struct {
 //
 // It is the error object every failure publishes, error, code and kind first,
 // with the project and the list besides, so a consumer that reads only those
-// three keys reads it as it reads any other failure. Code and Kind are the
-// caller's to fill in, from the error the run returns (cmd/local's
+// three keys reads it as it reads any other failure. Code and Kind come from
+// the caller, derived from the error the run returns (cmd/local's
 // reportBuildError): plan does not know the exit status or the kind table, and
 // a payload that guessed them could drift from what the run exits with.
 type MissingPayload struct {
@@ -79,15 +79,18 @@ type MissingPayload struct {
 }
 
 // Payload is the --output json shape: the same data the message renders, plus
-// the set command per value, structured for a coding agent to act on. Its Code
-// and Kind are left for the caller to set.
-func (e *MissingEnvError) Payload() MissingPayload {
+// the set command per value, structured for a coding agent to act on. code and
+// kind are the exit status and the failure's name, which only the caller knows;
+// taking them here means no payload is built without them.
+func (e *MissingEnvError) Payload(code int, kind string) MissingPayload {
 	out := make([]MissingValue, 0, len(e.Missing))
 	for i := range e.Missing {
 		out = append(out, MissingValue{Missing: e.Missing[i], SetCommand: setHint(&e.Missing[i])})
 	}
 	return MissingPayload{
 		Error:   "this project is missing values that pyproject.toml requires and this machine does not set",
+		Code:    code,
+		Kind:    kind,
 		Project: e.Project,
 		Missing: out,
 	}

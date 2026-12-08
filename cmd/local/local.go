@@ -737,8 +737,7 @@ func emitWarning(r cliout.Renderer, e event) {
 func (c *cli) reportBuildError(ctx context.Context, r cliout.Renderer, err error) error {
 	var missing *plan.MissingEnvError
 	if errors.As(err, &missing) && r.Format == cliout.FormatJSON {
-		payload := missing.Payload()
-		payload.Code, payload.Kind = cliout.ExitCode(ctx, err), string(ProblemKinds.Of(err))
+		payload := missing.Payload(cliout.ExitCode(ctx, err), string(ProblemKinds.Of(err)))
 		//nolint:errcheck // the returned err is what fails the command
 		r.Emit(payload, func(io.Writer) error { return nil })
 		// The payload is the JSON error object; mark it so the root's error report
