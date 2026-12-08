@@ -14,9 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/fatih/color"
 	jsoncolor "github.com/neilotoole/jsoncolor"
@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/astronomer/astro-cli/pkg/input"
+	"github.com/astronomer/astro-cli/pkg/telemetry"
 )
 
 // Format selects how a command renders its results.
@@ -80,7 +81,7 @@ func ParseFormat(s string, extras ...Format) (Format, error) {
 // root's, which Execute sets) is consulted. On a root there is no parent, and
 // Execute's handling takes over when it runs the tree, replacing this func.
 func AddOutputFlag(cmd *cobra.Command, target *Format, extras ...Format) {
-	usage := "Output format: " + listFormats(extras)
+	usage := "Output format: " + listFormats(extras) + ". " + JSONStyleHelp
 	*target = FormatText
 	cmd.PersistentFlags().VarP(&formatValue{target: target, extras: extras}, "output", "o", usage)
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
@@ -285,20 +286,77 @@ const (
 )
 
 // StyleFor is the layout a json result written to w gets: compact unless w is
-// a terminal, and then indented, colored unless color is off.
+// a terminal a person reads, and then indented, colored unless color is off.
+//
+// A coding agent reads compact json on a terminal too. Some agents run
+// commands in a pseudo-terminal, which passes the terminal test, and what they
+// read is a program's input, where color codes are noise and a stream is read
+// a line at a time. The agent is recognized by the markers telemetry already
+// reads (telemetry.DetectAgent), so the two lists cannot drift.
 //
 // Color is off when fatih/color says so, which is the CLI's one color
 // switch: it reads NO_COLOR and TERM=dumb at start-up, and `astro api
 // --no-color` sets it. The terminal test is the one pkg/ansi and the old
 // pkg/output printer use.
-func StyleFor(w io.Writer) Style {
-	if !IsTerminal(w) {
+//
+// ASTRO_JSON_STYLE wins over both tests, for whoever they guess wrong about:
+// compact is one line everywhere (a tool that reads a pseudo-terminal a line
+// at a time and is not recognized as an agent), and pretty is indented
+// everywhere, colored on a terminal unless color is off (a person whose shell
+// inherited an agent's marker). Any other value is ignored, with a warning
+// (warnBadJSONStyle).
+func StyleFor(w io.Writer) Style { return styleFor(IsTerminal(w), os.Getenv(JSONStyleEnv)) }
+
+// JSONStyleEnv names the environment variable that overrides StyleFor.
+const JSONStyleEnv = "ASTRO_JSON_STYLE"
+
+// JSONStyleHelp is the sentence every --output flag's help ends with, so a
+// person or an agent reading any command's help finds JSONStyleEnv.
+const JSONStyleHelp = "Set " + JSONStyleEnv + " to compact or pretty to pick the json layout"
+
+// The values JSONStyleEnv takes.
+const (
+	jsonStyleCompact = "compact"
+	jsonStylePretty  = "pretty"
+)
+
+// styleFor is StyleFor's decision, given whether the writer is a terminal and
+// the value of JSONStyleEnv.
+func styleFor(terminal bool, override string) Style {
+	switch normalizeJSONStyle(override) {
+	case jsonStyleCompact:
+		return StyleCompact
+	case jsonStylePretty:
+		if !terminal || color.NoColor {
+			return StyleIndented
+		}
+		return StyleColor
+	}
+	if !terminal || agentReads() {
 		return StyleCompact
 	}
 	if color.NoColor {
 		return StyleIndented
 	}
 	return StyleColor
+}
+
+// agentReads reports whether a coding agent is running the CLI. A var so a
+// test can stand in either answer without setting an agent's environment.
+var agentReads = func() bool { return telemetry.DetectAgent() != "" }
+
+func normalizeJSONStyle(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
+
+// warnBadJSONStyle warns, once a run, of a JSONStyleEnv value StyleFor does
+// not take, which it then ignores.
+func warnBadJSONStyle(w io.Writer) {
+	v := os.Getenv(JSONStyleEnv)
+	switch normalizeJSONStyle(v) {
+	case "", jsonStyleCompact, jsonStylePretty:
+		return
+	}
+	WarnOnce(w, JSONStyleEnv, fmt.Sprintf("%s must be %s or %s, not %q. It is ignored.",
+		JSONStyleEnv, jsonStyleCompact, jsonStylePretty, v))
 }
 
 // IsTerminal reports whether w is a terminal: the test StyleFor makes, and the
@@ -322,36 +380,18 @@ func IsTerminal(w io.Writer) bool { return input.IsTerminalWriter(w) }
 // with exit 0 — a human sees nothing and is told nothing. The branch is
 // load-bearing, and a panic is what says so when it goes missing.
 func (r Renderer) Emit(v any, text func(w io.Writer) error) error {
-	style := r.Style
-	// Once a run has written a stream record, it is a stream: whatever it
-	// writes after (the error object that ends a failed start, a blocked
-	// start's missing values, a closing record) is one more line of it, so a
-	// consumer reading line by line never meets an indented object at the end.
-	if streamStarted.Load() {
-		style = StyleCompact
-	}
-	return r.emit(v, text, style)
+	return r.emit(v, text, r.Style)
 }
-
-// streamStarted is set by the first EmitEvent of a run, and cleared by
-// ResetStream, which Execute calls before each run. A run is one process in
-// production, so this is the process's own state, not shared between
-// commands.
-var streamStarted atomic.Bool
-
-// ResetStream marks the start of a run: nothing has been streamed yet.
-func ResetStream() { streamStarted.Store(false) }
 
 // EmitEvent writes v as one record of a stream: a log line, a state change,
 // a warning, a check finding and its summary, and whatever ends the stream.
-// In json mode it is always one compact line, on a terminal too, so the
-// stream is NDJSON wherever it goes and repeated calls never interleave
-// indented objects with single-line ones. Text mode is Emit's.
+// In json mode it is laid out as a result is (see StyleFor): one compact line
+// per record off a terminal, so a pipe or a file reads NDJSON, and an
+// indented, colored object per record on one, where a person reads it. Every
+// record of a run, and the result or error object that ends it, takes the
+// same style, since they are written to the same writer. Text mode is Emit's.
 func (r Renderer) EmitEvent(v any, text func(w io.Writer) error) error {
-	if r.Format == FormatJSON {
-		streamStarted.Store(true)
-	}
-	return r.emit(v, text, StyleCompact)
+	return r.emit(v, text, r.Style)
 }
 
 // emit is the door both lead through, and the one place in cmd/ that holds a
@@ -382,6 +422,9 @@ func (r Renderer) emit(v any, text func(w io.Writer) error, style Style) error {
 	}
 	if r.Format == FormatJSON {
 		if style == StyleAuto {
+			if r.Err != nil {
+				warnBadJSONStyle(r.Err)
+			}
 			style = StyleFor(r.Out)
 		}
 		if style == StyleColor {

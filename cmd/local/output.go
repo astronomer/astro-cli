@@ -15,7 +15,8 @@ import (
 // surfaces emit.
 
 // event is one progress update on a streaming surface (start, logs). In
-// json mode each event is one NDJSON line.
+// json mode each event is one NDJSON line when piped, and an indented object
+// on a terminal.
 type event struct {
 	Event     string        `json:"event"`
 	State     localrt.State `json:"state,omitempty"`

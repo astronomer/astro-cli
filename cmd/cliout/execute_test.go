@@ -115,9 +115,9 @@ func TestAddOutputFlagUsage(t *testing.T) {
 		extras []Format
 		want   string
 	}{
-		{nil, "Output format: text or json"},
-		{[]Format{"dotenv"}, "Output format: text, json or dotenv"},
-		{[]Format{"yaml", "toml"}, "Output format: text, json, yaml or toml"},
+		{nil, "Output format: text or json. " + JSONStyleHelp},
+		{[]Format{"dotenv"}, "Output format: text, json or dotenv. " + JSONStyleHelp},
+		{[]Format{"yaml", "toml"}, "Output format: text, json, yaml or toml. " + JSONStyleHelp},
 	} {
 		var v Format
 		cmd := &cobra.Command{Use: "x"}

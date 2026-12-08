@@ -2,13 +2,14 @@ package cliout
 
 import (
 	"bytes"
-	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/fatih/color"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,11 +110,7 @@ func TestEmitResultIsCompactOffATerminal(t *testing.T) {
 
 // On a terminal it is indented two spaces, and colored unless color is off.
 // Only whitespace and color change: the same value decodes from each.
-//
-// With no stream started: streamStarted is package state, and a test that
-// ran an EmitEvent before this one would turn the result compact.
 func TestEmitResultIsIndentedOnATerminal(t *testing.T) {
-	ResetStream()
 	var out bytes.Buffer
 	require.NoError(t, Renderer{Format: FormatJSON, Out: &out, Style: StyleIndented}.Emit(layoutValue, nil))
 	assert.Equal(t, `{
@@ -135,46 +132,44 @@ func TestEmitResultIsIndentedOnATerminal(t *testing.T) {
 
 var ansiEscape = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
-// An event is one line whatever the Renderer's Style says: a stream stays
-// NDJSON on a terminal, where a result would be indented.
-func TestEmitEventIsAlwaysOneLine(t *testing.T) {
-	t.Cleanup(ResetStream)
-	for _, style := range []Style{StyleAuto, StyleCompact, StyleIndented, StyleColor} {
+// Off a terminal a stream is NDJSON: each event is one compact line, and a
+// result after the events (the error object that ends a failed start) is one
+// more line of it.
+func TestEmitEventIsOneLineOffATerminal(t *testing.T) {
+	for _, style := range []Style{StyleAuto, StyleCompact} {
 		var out bytes.Buffer
 		r := Renderer{Format: FormatJSON, Out: &out, Style: style}
 		require.NoError(t, r.EmitEvent(layoutValue, nil))
 		require.NoError(t, r.EmitEvent(layoutValue, nil))
-		assert.Equal(t, layoutLine+layoutLine, out.String(), "style %d", style)
+		require.NoError(t, r.Emit(layoutValue, nil))
+		assert.Equal(t, layoutLine+layoutLine+layoutLine, out.String(), "style %d", style)
 	}
 }
 
-// Once a run has streamed, a result after it is one more line of the stream,
-// not an indented object: a failed `astro local start -o json` ends with its
-// error object on one line, on a terminal too. A new run starts afresh.
-func TestAResultAfterAStreamIsOneLine(t *testing.T) {
-	t.Cleanup(ResetStream)
-	ResetStream()
-	var out bytes.Buffer
-	r := Renderer{Format: FormatJSON, Out: &out, Style: StyleColor}
+// On a terminal an event is laid out as a result is: indented, and colored
+// unless color is off. A result after the events takes the same layout, so
+// the run reads as one sequence of objects, which a json.Decoder reads back.
+func TestEmitEventIsIndentedOnATerminal(t *testing.T) {
+	var indented bytes.Buffer
+	r := Renderer{Format: FormatJSON, Out: &indented, Style: StyleIndented}
 	require.NoError(t, r.EmitEvent(layoutValue, nil))
 	require.NoError(t, r.Emit(layoutValue, nil))
-	assert.Equal(t, layoutLine+layoutLine, out.String())
+	var result bytes.Buffer
+	require.NoError(t, Renderer{Format: FormatJSON, Out: &result, Style: StyleIndented}.Emit(layoutValue, nil))
+	assert.Equal(t, result.String()+result.String(), indented.String(), "an event is laid out as a result is")
 
-	ResetStream()
-	out.Reset()
-	require.NoError(t, Renderer{Format: FormatJSON, Out: &out, Style: StyleIndented}.Emit(layoutValue, nil))
-	assert.Contains(t, out.String(), "\n  ", "with no stream, a result is laid out as its style says")
-}
+	var colored bytes.Buffer
+	require.NoError(t, Renderer{Format: FormatJSON, Out: &colored, Style: StyleColor}.EmitEvent(layoutValue, nil))
+	assert.Contains(t, colored.String(), "\x1b[", "StyleColor colors an event")
+	assert.Equal(t, result.String(), ansiEscape.ReplaceAllString(colored.String(), ""),
+		"with the color stripped, a colored event is the indented one byte for byte")
 
-// Execute clears a previous run's stream, so a result in this run is laid out
-// by its own style.
-func TestExecuteStartsWithNoStream(t *testing.T) {
-	t.Cleanup(ResetStream)
-	var out bytes.Buffer
-	require.NoError(t, Renderer{Format: FormatJSON, Out: &out}.EmitEvent(layoutValue, nil))
-	root := &cobra.Command{Use: "astro", RunE: func(*cobra.Command, []string) error { return nil }}
-	require.NoError(t, Execute(context.Background(), root, nil, io.Discard, nil))
-	assert.False(t, streamStarted.Load())
+	dec := json.NewDecoder(&indented)
+	for i := range 2 {
+		var got layoutCase
+		require.NoError(t, dec.Decode(&got), "object %d", i)
+		assert.Equal(t, layoutValue, got)
+	}
 }
 
 // EmitEvent's text mode is Emit's: the renderer, over the same value.
@@ -192,7 +187,6 @@ func TestEmitObserverSeesResultsAndEvents(t *testing.T) {
 	var seen []any
 	EmitObserver = func(v any) { seen = append(seen, v) }
 	t.Cleanup(func() { EmitObserver = nil })
-	t.Cleanup(ResetStream)
 
 	r := Renderer{Format: FormatJSON, Out: io.Discard}
 	require.NoError(t, r.Emit("result", nil))
@@ -209,4 +203,94 @@ func TestStyleForIsCompactOffATerminal(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
 	assert.Equal(t, StyleCompact, StyleFor(f), "a regular file is not a terminal")
+}
+
+// On a terminal a person reads json indented, and colored unless color is
+// off; a coding agent reads it compact there too, since some run commands in
+// a pseudo-terminal, which passes the terminal test.
+func TestStyleOnATerminalIsCompactForAnAgent(t *testing.T) {
+	t.Run("a person", func(t *testing.T) {
+		setAgent(t, false)
+		setNoColor(t, false)
+		assert.Equal(t, StyleColor, styleFor(true, ""))
+		setNoColor(t, true)
+		assert.Equal(t, StyleIndented, styleFor(true, ""), "color off")
+		assert.Equal(t, StyleCompact, styleFor(false, ""), "off a terminal")
+	})
+	t.Run("an agent", func(t *testing.T) {
+		setAgent(t, true)
+		setNoColor(t, false)
+		assert.Equal(t, StyleCompact, styleFor(true, ""))
+		assert.Equal(t, StyleCompact, styleFor(false, ""))
+	})
+}
+
+// The agent is recognized by telemetry's markers, read from the environment,
+// and StyleFor's decision consults that, not a stand-in. TestMain clears
+// every marker, so the person's case here does not depend on the host.
+func TestAnAgentMarkerMakesATerminalCompact(t *testing.T) {
+	setNoColor(t, false)
+	assert.Equal(t, StyleColor, styleFor(true, ""), "no marker: a person")
+
+	t.Setenv("CLAUDECODE", "1")
+	assert.Equal(t, StyleCompact, styleFor(true, ""), "CLAUDECODE marks an agent")
+
+	t.Setenv("CLAUDECODE", "")
+	t.Setenv("AI_AGENT", "github_copilot_vscode_agent")
+	assert.Equal(t, StyleCompact, styleFor(true, ""), "the AI_AGENT convention marks an agent")
+}
+
+// ASTRO_JSON_STYLE wins over both the terminal test and agent detection, for
+// whoever they guess wrong about. Any other value leaves the decision to them.
+func TestJSONStyleEnvOverridesDetection(t *testing.T) {
+	setNoColor(t, false)
+	for _, agent := range []bool{false, true} {
+		setAgent(t, agent)
+		for _, terminal := range []bool{false, true} {
+			assert.Equal(t, StyleCompact, styleFor(terminal, "compact"), "compact, agent=%v terminal=%v", agent, terminal)
+			assert.Equal(t, StyleCompact, styleFor(terminal, " Compact "), "case and spaces do not matter")
+		}
+		assert.Equal(t, StyleColor, styleFor(true, "pretty"), "pretty on a terminal, agent=%v", agent)
+		assert.Equal(t, StyleIndented, styleFor(false, "pretty"), "pretty off a terminal is not colored, agent=%v", agent)
+	}
+
+	setAgent(t, false)
+	setNoColor(t, true)
+	assert.Equal(t, StyleIndented, styleFor(true, "pretty"), "pretty with color off")
+
+	setNoColor(t, false)
+	assert.Equal(t, StyleColor, styleFor(true, "yaml"), "an unknown value is ignored")
+}
+
+// A value StyleFor does not take is ignored, with one warning a run on the
+// Renderer's stderr. A good value, or none, says nothing.
+func TestABadJSONStyleWarnsOnce(t *testing.T) {
+	ResetWarnOnce()
+	t.Cleanup(ResetWarnOnce)
+	var out, errOut bytes.Buffer
+	r := Renderer{Format: FormatJSON, Out: &out, Err: &errOut}
+
+	t.Setenv(JSONStyleEnv, "pretty")
+	require.NoError(t, r.Emit(layoutValue, nil))
+	assert.Empty(t, errOut.String(), "a good value says nothing")
+
+	t.Setenv(JSONStyleEnv, "yaml")
+	require.NoError(t, r.Emit(layoutValue, nil))
+	require.NoError(t, r.EmitEvent(layoutValue, nil))
+	assert.Equal(t, 1, strings.Count(errOut.String(), JSONStyleEnv+" must be compact or pretty, not \"yaml\""),
+		"one warning a run:\n%s", errOut.String())
+}
+
+func setAgent(t *testing.T, agent bool) {
+	t.Helper()
+	prev := agentReads
+	agentReads = func() bool { return agent }
+	t.Cleanup(func() { agentReads = prev })
+}
+
+func setNoColor(t *testing.T, off bool) {
+	t.Helper()
+	prev := color.NoColor
+	color.NoColor = off
+	t.Cleanup(func() { color.NoColor = prev })
 }

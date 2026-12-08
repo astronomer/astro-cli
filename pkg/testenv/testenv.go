@@ -26,6 +26,8 @@ var behaviorEnv = []string{
 	"ASTRO_DEPLOYMENT",
 	"ASTRO_REGISTRY_URL",
 	"ASTRO_LOCAL_HEALTH_TIMEOUT",
+	// How --output json is laid out.
+	"ASTRO_JSON_STYLE",
 	// Where the CLI keeps its state.
 	"ASTRO_HOME",
 	// Whether the run is non-interactive, or reports as a CI system.

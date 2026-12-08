@@ -209,9 +209,9 @@ func TestEnvOutputFlagIsUniform(t *testing.T) {
 		assert.Equal(t, "o", o.Shorthand, c.CommandPath())
 		assert.Equal(t, "text", o.DefValue, c.CommandPath())
 		if dotenv[c.CommandPath()] {
-			assert.Equal(t, "Output format: text, json or dotenv", o.Usage, c.CommandPath())
+			assert.Equal(t, "Output format: text, json or dotenv. "+cliout.JSONStyleHelp, o.Usage, c.CommandPath())
 		} else {
-			assert.Equal(t, "Output format: text or json", o.Usage, c.CommandPath())
+			assert.Equal(t, "Output format: text or json. "+cliout.JSONStyleHelp, o.Usage, c.CommandPath())
 		}
 	}
 	walk(root.Commands()[0])

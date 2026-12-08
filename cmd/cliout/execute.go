@@ -120,7 +120,6 @@ func Execute(ctx context.Context, root *cobra.Command, args []string, stdout io.
 	refusedBareGroup, restoreHelp := bareGroups(root, findTarget(root, args))
 	defer restoreHelp()
 
-	ResetStream()
 	ResetWarnOnce()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteContextC(ctx)

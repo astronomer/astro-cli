@@ -463,8 +463,8 @@ func (c *cli) startProject(ctx context.Context, opts plan.Options, buildSecretFl
 		return nil, err
 	}
 	c.applyPools(ctx, r, st, built.Pools)
-	// The status ends the event stream the start wrote, so it is a line of
-	// it: NDJSON on a terminal too.
+	// The status ends the event stream the start wrote, so it is a record of
+	// it: one more NDJSON line when piped.
 	return built, r.EmitEvent(st, func(w io.Writer) error {
 		return renderStatus(w, st, c.d.ProxyDir)
 	})
@@ -921,8 +921,8 @@ func (c *cli) restartProject(ctx context.Context, o restartOptions) (*plan.Built
 		return nil, err
 	}
 	c.applyPools(ctx, r, st, built.Pools)
-	// The status ends the event stream the start wrote, so it is a line of
-	// it: NDJSON on a terminal too.
+	// The status ends the event stream the start wrote, so it is a record of
+	// it: one more NDJSON line when piped.
 	return built, r.EmitEvent(st, func(w io.Writer) error {
 		return renderStatus(w, st, c.d.ProxyDir)
 	})

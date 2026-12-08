@@ -318,16 +318,16 @@ func TestStopWithNothingRunningSucceeds(t *testing.T) {
 	}
 }
 
-// stop's state event is a stream record, so it is one line on a terminal
-// too, where a result would be indented (TestStreamsStayOneLineOnATerminal).
-func TestStopEventIsOneLineOnATerminal(t *testing.T) {
+// stop's state event is a stream record, laid out on a terminal as a result
+// is: indented (TestStreamsAreIndentedOnATerminal).
+func TestStopEventIsIndentedOnATerminal(t *testing.T) {
 	d, stdout, _ := stoppedProject(t, "")
-	d.JSONStyle = cliout.StyleColor
+	d.JSONStyle = cliout.StyleIndented
 	if err := execute(t, d, "local", "stop", "-o", "json"); err != nil {
 		t.Fatal(err)
 	}
-	if got := stdout.String(); strings.Count(got, "\n") != 1 || !json.Valid([]byte(got)) {
-		t.Errorf("want one compact json line, got %q", got)
+	if got := stdout.String(); !strings.HasPrefix(got, "{\n  \"") || !json.Valid([]byte(got)) {
+		t.Errorf("want one indented json object, got %q", got)
 	}
 }
 
