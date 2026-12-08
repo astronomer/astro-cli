@@ -126,7 +126,7 @@ Shows every declared name with the source it resolves from, plus `required`, `se
 
 `get` and `delete` name stores the same way in their `source` fields, and the `set`, `delete` and `check` messages do too: `Set variable A in project vault`, `Deleted variable B from global vault`, and a `.env` by its path. A list with no rows prints nothing on stdout; `No values declared or set.` goes to stderr.
 
-The text table's STATUS column holds one short state per row, or nothing when the row needs no attention. The declared values come first, those needing attention before the rest, then the values nothing declares; the JSON keeps the listing's order (kind, then name). `-o wide` adds REQUIRED, SECRET and DESCRIPTION columns, and gives an invalid key's rule in its STATUS. On a terminal the commands that settle the statuses follow the table on stderr, as next steps in the table's order (see [Output style](output-style.md#next-steps)):
+The text table's STATUS column holds one short state per row: `ok` when the row needs no attention, otherwise what it needs. The declared values come first, those needing attention before the rest, then the values nothing declares; the JSON keeps the listing's order (kind, then name). `-o wide` adds REQUIRED, SECRET and DESCRIPTION columns, and gives an invalid key's rule in its STATUS. On a terminal the commands that settle the statuses follow the table on stderr, as next steps in the table's order (see [Output style](output-style.md#next-steps)):
 
 | status | meaning | next step |
 | --- | --- | --- |
