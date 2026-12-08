@@ -100,7 +100,7 @@ func (s *Suite) TestRequiredErrorMessage() {
 		{
 			"the question and the flag",
 			MayAsk("Are you sure you want to delete prod?", AnsweredBy("--force")),
-			`this command needs to ask "Are you sure you want to delete prod?"; with --output json it cannot; pass --force`,
+			`this command needs to ask a question; with --output json it cannot; pass --force. The question: Are you sure you want to delete prod?`,
 		},
 		{
 			"a bare picker prompt says what it picks",
@@ -115,32 +115,32 @@ func (s *Suite) TestRequiredErrorMessage() {
 		{
 			"a styled prompt is quoted as plain text, on one line",
 			MayAsk("\nAre you sure you want to delete the \x1b[1mprod\x1b[0m Deployment?", AnsweredBy("--yes")),
-			`this command needs to ask "Are you sure you want to delete the prod Deployment?"; with --output json it cannot; pass --yes`,
+			`this command needs to ask a question; with --output json it cannot; pass --yes. The question: Are you sure you want to delete the prod Deployment?`,
 		},
 		{
-			"a quote stays escaped, and other escapes are stripped",
+			"a quote in the question stays as it is, and terminal escapes are stripped",
 			MayAsk("Delete \"x\"\x1b[?25l \x1b]8;;https://example.com\x07link\x1b]8;;\x07?", AnsweredBy("--yes")),
-			`this command needs to ask "Delete \"x\" link?"; with --output json it cannot; pass --yes`,
+			`this command needs to ask a question; with --output json it cannot; pass --yes. The question: Delete "x" link?`,
 		},
 		{
 			"a Windows path keeps single backslashes",
 			MayAsk(`Wipe the local Airflow state of C:\Users\me\proj?`, AnsweredBy("--yes")),
-			`this command needs to ask "Wipe the local Airflow state of C:\Users\me\proj?"; with --output json it cannot; pass --yes`,
+			`this command needs to ask a question; with --output json it cannot; pass --yes. The question: Wipe the local Airflow state of C:\Users\me\proj?`,
 		},
 		{
 			"control characters escapes leave behind are dropped",
 			MayAsk("Delete\x07 \x1bprod\x08?", AnsweredBy("--yes")),
-			`this command needs to ask "Delete prod?"; with --output json it cannot; pass --yes`,
+			`this command needs to ask a question; with --output json it cannot; pass --yes. The question: Delete prod?`,
 		},
 		{
 			"invisible format characters are dropped, so the text reads as it is",
 			MayAsk("Delete run \u202egnp.exe\u200b of x?", AnsweredBy("--yes")),
-			`this command needs to ask "Delete run gnp.exe of x?"; with --output json it cannot; pass --yes`,
+			`this command needs to ask a question; with --output json it cannot; pass --yes. The question: Delete run gnp.exe of x?`,
 		},
 		{
 			"trailing prompt punctuation is dropped",
 			MayAsk("Enter a name for the new token: "),
-			`this command needs to ask "Enter a name for the new token"; with --output json it cannot; pass the answer as a flag`,
+			`this command needs to ask a question; with --output json it cannot; pass the answer as a flag. The question: Enter a name for the new token`,
 		},
 	}
 	for _, tc := range cases {
