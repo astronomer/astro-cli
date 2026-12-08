@@ -245,7 +245,9 @@ func (s *Suite) TestDockerImagePytest() {
 		s.NoError(os.MkdirAll(dagsDir, os.ModePerm))
 		defer os.RemoveAll(dagsDir)
 
+		var last string
 		cmdExec = func(cmd string, stdout, stderr io.Writer, args ...string) error {
+			last = strings.Join(args, " ")
 			switch {
 			case args[0] == "cp":
 				return errMock
@@ -255,23 +257,56 @@ func (s *Suite) TestDockerImagePytest() {
 		}
 		_, err = handler.Pytest("", cwd, "", "", []string{}, true, options)
 		s.Error(err)
+		s.Equal("rm astro-pytest", last, "a failed copy-in removes the container")
 	})
 
-	s.Run("include bind-mounted", func() {
+	// Project dirs go in with docker cp, never a bind mount: a bind-mount path
+	// is resolved on the daemon's machine, so a remote daemon (Jenkins,
+	// CircleCI setup_remote_docker) would mount empty dirs. include/ is
+	// copied back out before the container is removed, so test artifacts
+	// written there reach the host.
+	s.Run("project dirs copied in and include copied back out", func() {
 		home := s.T().TempDir()
-		s.NoError(os.Mkdir(home+"/include", os.ModePerm))
+		for _, dir := range []string{"dags", "tests", "include", ".astro"} {
+			s.NoError(os.Mkdir(home+"/"+dir, os.ModePerm))
+		}
 
+		var calls []string
 		var createArgs []string
 		cmdExec = func(cmd string, stdout, stderr io.Writer, args ...string) error {
 			if args[0] == "create" {
 				createArgs = args
 			}
+			calls = append(calls, strings.Join(args, " "))
 			return nil
 		}
 		_, err = handler.Pytest("", home, "", "", []string{}, false, options)
 		s.NoError(err)
-		s.Contains(createArgs, home+"/include:/usr/local/airflow/include:z")
-		s.NotContains(createArgs, home+"/dags:/usr/local/airflow/dags:z")
+
+		s.NotContains(createArgs, "-v")
+		for _, arg := range createArgs {
+			s.NotContains(arg, ":/usr/local/airflow/")
+		}
+
+		index := func(call string) int {
+			for i, c := range calls {
+				if c == call {
+					return i
+				}
+			}
+			s.Require().Failf("missing call", "%q not in %q", call, calls)
+			return -1
+		}
+		start := index("start astro-pytest -a")
+		for _, dir := range []string{"dags", "tests", "include", ".astro"} {
+			s.Less(index("cp -a "+home+"/"+dir+" astro-pytest:/usr/local/airflow/"), start, dir+" copied in before start")
+		}
+		s.NotContains(calls, "cp -a "+home+"/plugins astro-pytest:/usr/local/airflow/", "a missing dir is not copied")
+
+		copyOut := index("cp astro-pytest:/usr/local/airflow/include/. " + home + "/include")
+		s.Greater(copyOut, start)
+		s.Less(copyOut, len(calls)-1)
+		s.Equal("rm astro-pytest", calls[len(calls)-1], "include copied out before the container is removed")
 	})
 
 	s.Run("pytest error", func() {
