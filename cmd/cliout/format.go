@@ -16,7 +16,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/fatih/color"
 	jsoncolor "github.com/neilotoole/jsoncolor"
@@ -24,6 +23,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/astronomer/astro-cli/pkg/input"
+	"github.com/astronomer/astro-cli/pkg/telemetry"
 )
 
 // Format selects how a command renders its results.
@@ -285,14 +285,23 @@ const (
 )
 
 // StyleFor is the layout a json result written to w gets: compact unless w is
-// a terminal, and then indented, colored unless color is off.
+// a terminal a person reads, and then indented, colored unless color is off.
+//
+// A coding agent reads compact json on a terminal too. Some agents run
+// commands in a pseudo-terminal, which passes the terminal test, and what they
+// read is a program's input, where color codes are noise and a stream is read
+// a line at a time. The agent is recognized by the markers telemetry already
+// reads (telemetry.DetectAgent), so the two lists cannot drift.
 //
 // Color is off when fatih/color says so, which is the CLI's one color
 // switch: it reads NO_COLOR and TERM=dumb at start-up, and `astro api
 // --no-color` sets it. The terminal test is the one pkg/ansi and the old
 // pkg/output printer use.
-func StyleFor(w io.Writer) Style {
-	if !IsTerminal(w) {
+func StyleFor(w io.Writer) Style { return styleFor(IsTerminal(w)) }
+
+// styleFor is StyleFor's decision, given whether the writer is a terminal.
+func styleFor(terminal bool) Style {
+	if !terminal || agentReads() {
 		return StyleCompact
 	}
 	if color.NoColor {
@@ -300,6 +309,10 @@ func StyleFor(w io.Writer) Style {
 	}
 	return StyleColor
 }
+
+// agentReads reports whether a coding agent is running the CLI. A var so a
+// test can stand in either answer without setting an agent's environment.
+var agentReads = func() bool { return telemetry.DetectAgent() != "" }
 
 // IsTerminal reports whether w is a terminal: the test StyleFor makes, and the
 // one a command makes before it cleans text from elsewhere (input.Lines) that a
@@ -322,36 +335,18 @@ func IsTerminal(w io.Writer) bool { return input.IsTerminalWriter(w) }
 // with exit 0 — a human sees nothing and is told nothing. The branch is
 // load-bearing, and a panic is what says so when it goes missing.
 func (r Renderer) Emit(v any, text func(w io.Writer) error) error {
-	style := r.Style
-	// Once a run has written a stream record, it is a stream: whatever it
-	// writes after (the error object that ends a failed start, a blocked
-	// start's missing values, a closing record) is one more line of it, so a
-	// consumer reading line by line never meets an indented object at the end.
-	if streamStarted.Load() {
-		style = StyleCompact
-	}
-	return r.emit(v, text, style)
+	return r.emit(v, text, r.Style)
 }
-
-// streamStarted is set by the first EmitEvent of a run, and cleared by
-// ResetStream, which Execute calls before each run. A run is one process in
-// production, so this is the process's own state, not shared between
-// commands.
-var streamStarted atomic.Bool
-
-// ResetStream marks the start of a run: nothing has been streamed yet.
-func ResetStream() { streamStarted.Store(false) }
 
 // EmitEvent writes v as one record of a stream: a log line, a state change,
 // a warning, a check finding and its summary, and whatever ends the stream.
-// In json mode it is always one compact line, on a terminal too, so the
-// stream is NDJSON wherever it goes and repeated calls never interleave
-// indented objects with single-line ones. Text mode is Emit's.
+// In json mode it is laid out as a result is (see StyleFor): one compact line
+// per record off a terminal, so a pipe or a file reads NDJSON, and an
+// indented, colored object per record on one, where a person reads it. Every
+// record of a run, and the result or error object that ends it, takes the
+// same style, since they are written to the same writer. Text mode is Emit's.
 func (r Renderer) EmitEvent(v any, text func(w io.Writer) error) error {
-	if r.Format == FormatJSON {
-		streamStarted.Store(true)
-	}
-	return r.emit(v, text, StyleCompact)
+	return r.emit(v, text, r.Style)
 }
 
 // emit is the door both lead through, and the one place in cmd/ that holds a

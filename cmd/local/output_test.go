@@ -37,11 +37,11 @@ func TestEmitJSONIsOneLine(t *testing.T) {
 	}
 }
 
-// A stream is NDJSON whatever the terminal: StyleColor is what a result gets
-// on one, and an event ignores it.
+// Off a terminal a stream is NDJSON: a buffer is not one, so the zero Style
+// lays each event out on a line of its own.
 func TestEmitStreamsNDJSON(t *testing.T) {
 	out := &bytes.Buffer{}
-	r := cliout.Renderer{Format: cliout.FormatJSON, Out: out, Style: cliout.StyleColor}
+	r := cliout.Renderer{Format: cliout.FormatJSON, Out: out}
 	for i := range 3 {
 		e := event{Event: "log", Component: "scheduler", Text: fmt.Sprintf("line %d", i)}
 		if err := r.EmitEvent(e, nil); err != nil {
@@ -61,31 +61,30 @@ func TestEmitStreamsNDJSON(t *testing.T) {
 }
 
 // What a terminal gets, through the commands themselves: a result is
-// indented, and a stream (check's findings and summary here; stop's state
-// event in lifecycle_test.go, which is Unix-only) stays one object per line.
-// A stream that went through Emit instead of EmitEvent fails here, which
-// nothing off a terminal can show.
-func TestStreamsStayOneLineOnATerminal(t *testing.T) {
-	assertNDJSON := func(t *testing.T, out string) {
-		t.Helper()
-		lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-		if len(lines) == 0 || lines[0] == "" {
-			t.Fatalf("no output")
-		}
-		for _, l := range lines {
-			if !json.Valid([]byte(l)) {
-				t.Errorf("line is not one json object: %q\nin:\n%s", l, out)
-			}
-		}
-	}
-
+// indented, and so is each record of a stream (check's findings and summary
+// here; stop's state event in lifecycle_test.go, which is Unix-only), one
+// object after another, which a json.Decoder reads back.
+func TestStreamsAreIndentedOnATerminal(t *testing.T) {
 	t.Run("check", func(t *testing.T) {
 		d, out := checkDeps(t)
-		d.JSONStyle = cliout.StyleColor
+		d.JSONStyle = cliout.StyleIndented
 		if err := execute(t, d, "local", "check", "--output", "json"); err != nil {
 			t.Fatal(err)
 		}
-		assertNDJSON(t, out.String())
+		if !strings.HasPrefix(out.String(), "{\n  \"") {
+			t.Errorf("want indented records, got:\n%s", out.String())
+		}
+		dec := json.NewDecoder(bytes.NewReader(out.Bytes()))
+		var last map[string]any
+		for dec.More() {
+			last = nil
+			if err := dec.Decode(&last); err != nil {
+				t.Fatalf("not a sequence of json objects: %v\n%s", err, out.String())
+			}
+		}
+		if last["event"] != "summary" {
+			t.Errorf("want the stream to end with its summary, got %v", last)
+		}
 	})
 
 	t.Run("a result is indented", func(t *testing.T) {
