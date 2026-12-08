@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/fatih/color"
@@ -208,40 +209,88 @@ func TestStyleForIsCompactOffATerminal(t *testing.T) {
 // off; a coding agent reads it compact there too, since some run commands in
 // a pseudo-terminal, which passes the terminal test.
 func TestStyleOnATerminalIsCompactForAnAgent(t *testing.T) {
-	setAgent := func(t *testing.T, agent bool) {
-		t.Helper()
-		prev := agentReads
-		agentReads = func() bool { return agent }
-		t.Cleanup(func() { agentReads = prev })
-	}
-	setNoColor := func(t *testing.T, off bool) {
-		t.Helper()
-		prev := color.NoColor
-		color.NoColor = off
-		t.Cleanup(func() { color.NoColor = prev })
-	}
-
 	t.Run("a person", func(t *testing.T) {
 		setAgent(t, false)
 		setNoColor(t, false)
-		assert.Equal(t, StyleColor, styleFor(true))
+		assert.Equal(t, StyleColor, styleFor(true, ""))
 		setNoColor(t, true)
-		assert.Equal(t, StyleIndented, styleFor(true), "color off")
-		assert.Equal(t, StyleCompact, styleFor(false), "off a terminal")
+		assert.Equal(t, StyleIndented, styleFor(true, ""), "color off")
+		assert.Equal(t, StyleCompact, styleFor(false, ""), "off a terminal")
 	})
 	t.Run("an agent", func(t *testing.T) {
 		setAgent(t, true)
 		setNoColor(t, false)
-		assert.Equal(t, StyleCompact, styleFor(true))
-		assert.Equal(t, StyleCompact, styleFor(false))
+		assert.Equal(t, StyleCompact, styleFor(true, ""))
+		assert.Equal(t, StyleCompact, styleFor(false, ""))
 	})
 }
 
-// The agent is recognized by telemetry's markers, read from the environment.
-func TestAgentReadsUsesTelemetrysMarkers(t *testing.T) {
+// The agent is recognized by telemetry's markers, read from the environment,
+// and StyleFor's decision consults that, not a stand-in. TestMain clears
+// every marker, so the person's case here does not depend on the host.
+func TestAnAgentMarkerMakesATerminalCompact(t *testing.T) {
+	setNoColor(t, false)
+	assert.Equal(t, StyleColor, styleFor(true, ""), "no marker: a person")
+
 	t.Setenv("CLAUDECODE", "1")
-	assert.True(t, agentReads(), "CLAUDECODE marks an agent")
+	assert.Equal(t, StyleCompact, styleFor(true, ""), "CLAUDECODE marks an agent")
+
 	t.Setenv("CLAUDECODE", "")
 	t.Setenv("AI_AGENT", "github_copilot_vscode_agent")
-	assert.True(t, agentReads(), "the AI_AGENT convention marks an agent")
+	assert.Equal(t, StyleCompact, styleFor(true, ""), "the AI_AGENT convention marks an agent")
+}
+
+// ASTRO_JSON_STYLE wins over both the terminal test and agent detection, for
+// whoever they guess wrong about. Any other value leaves the decision to them.
+func TestJSONStyleEnvOverridesDetection(t *testing.T) {
+	setNoColor(t, false)
+	for _, agent := range []bool{false, true} {
+		setAgent(t, agent)
+		for _, terminal := range []bool{false, true} {
+			assert.Equal(t, StyleCompact, styleFor(terminal, "compact"), "compact, agent=%v terminal=%v", agent, terminal)
+			assert.Equal(t, StyleCompact, styleFor(terminal, " Compact "), "case and spaces do not matter")
+		}
+		assert.Equal(t, StyleColor, styleFor(true, "pretty"), "pretty on a terminal, agent=%v", agent)
+		assert.Equal(t, StyleIndented, styleFor(false, "pretty"), "pretty off a terminal is not colored, agent=%v", agent)
+	}
+
+	setAgent(t, false)
+	setNoColor(t, true)
+	assert.Equal(t, StyleIndented, styleFor(true, "pretty"), "pretty with color off")
+
+	setNoColor(t, false)
+	assert.Equal(t, StyleColor, styleFor(true, "yaml"), "an unknown value is ignored")
+}
+
+// A value StyleFor does not take is ignored, with one warning a run on the
+// Renderer's stderr. A good value, or none, says nothing.
+func TestABadJSONStyleWarnsOnce(t *testing.T) {
+	ResetWarnOnce()
+	t.Cleanup(ResetWarnOnce)
+	var out, errOut bytes.Buffer
+	r := Renderer{Format: FormatJSON, Out: &out, Err: &errOut}
+
+	t.Setenv(JSONStyleEnv, "pretty")
+	require.NoError(t, r.Emit(layoutValue, nil))
+	assert.Empty(t, errOut.String(), "a good value says nothing")
+
+	t.Setenv(JSONStyleEnv, "yaml")
+	require.NoError(t, r.Emit(layoutValue, nil))
+	require.NoError(t, r.EmitEvent(layoutValue, nil))
+	assert.Equal(t, 1, strings.Count(errOut.String(), JSONStyleEnv+" must be compact or pretty, not \"yaml\""),
+		"one warning a run:\n%s", errOut.String())
+}
+
+func setAgent(t *testing.T, agent bool) {
+	t.Helper()
+	prev := agentReads
+	agentReads = func() bool { return agent }
+	t.Cleanup(func() { agentReads = prev })
+}
+
+func setNoColor(t *testing.T, off bool) {
+	t.Helper()
+	prev := color.NoColor
+	color.NoColor = off
+	t.Cleanup(func() { color.NoColor = prev })
 }

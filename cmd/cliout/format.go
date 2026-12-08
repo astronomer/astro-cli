@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -297,10 +298,36 @@ const (
 // switch: it reads NO_COLOR and TERM=dumb at start-up, and `astro api
 // --no-color` sets it. The terminal test is the one pkg/ansi and the old
 // pkg/output printer use.
-func StyleFor(w io.Writer) Style { return styleFor(IsTerminal(w)) }
+//
+// ASTRO_JSON_STYLE wins over both tests, for whoever they guess wrong about:
+// compact is one line everywhere (a tool that reads a pseudo-terminal a line
+// at a time and is not recognized as an agent), and pretty is indented
+// everywhere, colored on a terminal unless color is off (a person whose shell
+// inherited an agent's marker). Any other value is ignored, with a warning
+// (warnBadJSONStyle).
+func StyleFor(w io.Writer) Style { return styleFor(IsTerminal(w), os.Getenv(JSONStyleEnv)) }
 
-// styleFor is StyleFor's decision, given whether the writer is a terminal.
-func styleFor(terminal bool) Style {
+// JSONStyleEnv names the environment variable that overrides StyleFor.
+const JSONStyleEnv = "ASTRO_JSON_STYLE"
+
+// The values JSONStyleEnv takes.
+const (
+	jsonStyleCompact = "compact"
+	jsonStylePretty  = "pretty"
+)
+
+// styleFor is StyleFor's decision, given whether the writer is a terminal and
+// the value of JSONStyleEnv.
+func styleFor(terminal bool, override string) Style {
+	switch normalizeJSONStyle(override) {
+	case jsonStyleCompact:
+		return StyleCompact
+	case jsonStylePretty:
+		if !terminal || color.NoColor {
+			return StyleIndented
+		}
+		return StyleColor
+	}
 	if !terminal || agentReads() {
 		return StyleCompact
 	}
@@ -313,6 +340,20 @@ func styleFor(terminal bool) Style {
 // agentReads reports whether a coding agent is running the CLI. A var so a
 // test can stand in either answer without setting an agent's environment.
 var agentReads = func() bool { return telemetry.DetectAgent() != "" }
+
+func normalizeJSONStyle(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
+
+// warnBadJSONStyle warns, once a run, of a JSONStyleEnv value StyleFor does
+// not take, which it then ignores.
+func warnBadJSONStyle(w io.Writer) {
+	v := os.Getenv(JSONStyleEnv)
+	switch normalizeJSONStyle(v) {
+	case "", jsonStyleCompact, jsonStylePretty:
+		return
+	}
+	WarnOnce(w, JSONStyleEnv, fmt.Sprintf("%s must be %s or %s, not %q. It is ignored.",
+		JSONStyleEnv, jsonStyleCompact, jsonStylePretty, v))
+}
 
 // IsTerminal reports whether w is a terminal: the test StyleFor makes, and the
 // one a command makes before it cleans text from elsewhere (input.Lines) that a
@@ -377,6 +418,9 @@ func (r Renderer) emit(v any, text func(w io.Writer) error, style Style) error {
 	}
 	if r.Format == FormatJSON {
 		if style == StyleAuto {
+			if r.Err != nil {
+				warnBadJSONStyle(r.Err)
+			}
 			style = StyleFor(r.Out)
 		}
 		if style == StyleColor {
