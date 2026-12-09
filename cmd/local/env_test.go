@@ -395,7 +395,7 @@ func TestEnvListNotes(t *testing.T) {
 		"variable\tAPI_URL\t\tdeclared but missing\n" +
 		"variable\tLOG_LEVEL\t\tdeclared but not set (optional)\n" +
 		"variable\tTOKEN\t\tnot linked to this project\n" +
-		"variable\tDECLARED\t.env\t\n" +
+		"variable\tDECLARED\t.env\tset\n" +
 		"variable\tELSEWHERE\t.env\tnot declared (in /projects/other)\n" +
 		"variable\tGLOBALONLY\tglobal vault\tnot declared\n" +
 		"variable\tLEFTOVER\t.env\tnot declared\n" +
@@ -413,7 +413,7 @@ func TestEnvListNotes(t *testing.T) {
 		"variable\tAPI_URL\t\tdeclared but missing\tyes\tyes\tWhere the API lives\n" +
 		"variable\tLOG_LEVEL\t\tdeclared but not set (optional)\t\t\t\n" +
 		"variable\tTOKEN\t\tnot linked to this project\t\t\t\n" +
-		"variable\tDECLARED\t.env\t\tyes\t\t\n" +
+		"variable\tDECLARED\t.env\tset\tyes\t\t\n" +
 		"variable\tELSEWHERE\t.env\tnot declared (in /projects/other)\t\t\t\n" +
 		"variable\tGLOBALONLY\tglobal vault\tnot declared\t\t\t\n" +
 		"variable\tLEFTOVER\t.env\tnot declared\t\t\t\n" +
@@ -454,7 +454,7 @@ func TestEnvListNotes(t *testing.T) {
 	want = "" +
 		"KIND\tNAME\tSOURCE\tSTATUS\n" +
 		"variable\tTOKEN\tglobal vault\tlinked to other projects\n" +
-		"variable\tGLOBALONLY\tglobal vault\t\n"
+		"variable\tGLOBALONLY\tglobal vault\tset\n"
 	if out.String() != want {
 		t.Errorf("list outside a project =\n%s\nwant\n%s", out.String(), want)
 	}

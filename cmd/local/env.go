@@ -566,7 +566,7 @@ func newEnvListCmd(c *cli, scope *scopeFlags, only localenv.Kind, short string) 
 		long = "List every value declared in pyproject.toml and where it resolves from, and every " +
 			"value a start passes to this project that is not declared. Airflow gets both. " +
 			"Declaring a name makes every copy of the project require it, and linking limits which " +
-			"projects a global reaches. Declared values come first. The STATUS column marks rows that need attention: declared but " +
+			"projects a global reaches. Declared values come first. The STATUS column shows set for a row that needs nothing done, and marks the rows that need attention: declared but " +
 			"missing, declared but not set (optional), not declared, not linked to this project, or invalid key. " +
 			"SOURCE is blank for a value nothing sets, except one declared to come from the cloud vault, which names it. On a terminal, the commands " +
 			"that settle them follow the table as next steps (ASTRO_GUIDANCE_DISABLED=1 turns them " +
@@ -1374,17 +1374,26 @@ func renderEnvList(w io.Writer, items []localenv.ListItem, inProject, wide bool)
 		if source == localenv.SourceAbsent {
 			source = ""
 		}
-		row := fmt.Sprintf("%s\t%s\t%s\t%s", localenv.Noun(it.Kind), it.Name, source, n.state)
+		// A row that needs nothing done says so: a blank STATUS reads as
+		// unknown as easily as fine.
+		state, wideState := n.state, n.wideState
+		if n.kind == statusNone {
+			state, wideState = statusSet, statusSet
+		}
+		row := fmt.Sprintf("%s\t%s\t%s\t%s", localenv.Noun(it.Kind), it.Name, source, state)
 		if wide {
 			// The description is collapsed to one line: a TOML multi-line
 			// string would otherwise break the row out of the table.
-			row = fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s", localenv.Noun(it.Kind), it.Name, source, n.wideState,
+			row = fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s", localenv.Noun(it.Kind), it.Name, source, wideState,
 				yesOrBlank(it.Required), yesOrBlank(it.Secret), strings.Join(strings.Fields(it.Description), " "))
 		}
 		fmt.Fprintln(tw, row)
 	}
 	return tw.Flush()
 }
+
+// statusSet is the STATUS of a row that needs no attention (statusNone).
+const statusSet = "set"
 
 // statusKind is what a list row's STATUS says about it.
 type statusKind int
