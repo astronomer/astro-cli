@@ -147,6 +147,7 @@ func newDeploymentRootCmd(out io.Writer) *cobra.Command {
 		newDeploymentHibernateCmd(),
 		newDeploymentWakeUpCmd(),
 		newDeploymentOpenCmd(out),
+		newDeploymentTestSessionRootCmd(out),
 	)
 	return cmd
 }
