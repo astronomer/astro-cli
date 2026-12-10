@@ -228,8 +228,8 @@ func (e *Engine) Start(ctx context.Context, p rt.Plan, cb rt.Callbacks) (af rt.A
 	}
 
 	airflowHome := planAirflowHome(p, projectPath)
-	if err := os.MkdirAll(airflowHome, airflowrt.DirPermissions); err != nil {
-		return nil, fmt.Errorf("creating %s: %w", airflowHome, err)
+	if err := prepareHome(projectPath, airflowHome, p.AirflowHome == "", cb, e.now); err != nil {
+		return nil, err
 	}
 
 	major := airflowMajor(p.AirflowVersion)
@@ -912,14 +912,18 @@ func (a *airflow) clean() error {
 // where someone most wants to wipe a corrupt database is exactly the case that
 // used to have nothing to attach to.
 //
-// AIRFLOW_HOME is the evidence that standalone ever ran here, and without it
-// nothing is removed — the same gate the docker engine puts on its generated
-// compose file, for the same reason. Start writes AIRFLOW_HOME and only a clean
-// removes it, so a plain stop leaves it behind, which is exactly the state this
-// is for. The .venv is why the gate has to be there: `astro local check` parses
-// DAGs with the project's own .venv interpreter whatever mode Airflow runs in,
-// so deleting it for a docker-mode project would break a command that has
-// nothing to do with standalone.
+// AIRFLOW_HOME is the project's local Airflow history, and a reset is for
+// wiping it, so it goes whoever wrote it: this engine, or a script's run
+// through Airflow's own local runs, which keep their history in the same
+// folder. So does the home an earlier build kept at legacyStandaloneDir.
+//
+// The venv is gated, on evidence that standalone ran here: the log file every
+// start writes in the state dir, and only a clean removes, or the legacy home,
+// which only this engine ever wrote. AIRFLOW_HOME is no longer that evidence,
+// since a script's run creates it in a docker-mode project too. The gate is
+// there because `astro local check` parses DAGs with the project's own .venv
+// interpreter whatever mode Airflow runs in, so deleting it for a docker-mode
+// project would break a command that has nothing to do with standalone.
 //
 // AIRFLOW_HOME is removed at its default location; a plan-supplied override is
 // not recorded, so a custom home is the plan builder's to clean once one exists.
@@ -928,23 +932,25 @@ func (e *Engine) Clean(projectPath string) error {
 	if err != nil {
 		return fmt.Errorf("resolving %s: %w", projectPath, err)
 	}
-	airflowHome := filepath.Join(projectPath, airflowrt.StandaloneDir)
-	if _, serr := os.Stat(airflowHome); serr != nil {
-		if errors.Is(serr, os.ErrNotExist) {
-			return nil
-		}
-		return serr
+	dir, err := rt.StateDir(projectPath)
+	if err != nil {
+		return err
+	}
+	legacyHome := filepath.Join(projectPath, legacyStandaloneDir)
+	ranHere, err := anyExists(filepath.Join(dir, logFileName), legacyHome)
+	if err != nil {
+		return err
 	}
 
 	var errs []error
-	for _, p := range []string{airflowHome, filepath.Join(projectPath, ".venv")} {
+	remove := []string{filepath.Join(projectPath, airflowrt.StandaloneDir), legacyHome}
+	if ranHere {
+		remove = append(remove, filepath.Join(projectPath, ".venv"))
+	}
+	for _, p := range remove {
 		if rerr := os.RemoveAll(p); rerr != nil {
 			errs = append(errs, rerr)
 		}
-	}
-	dir, err := rt.StateDir(projectPath)
-	if err != nil {
-		return errors.Join(append(errs, err)...)
 	}
 	for _, f := range []string{logFileName, jwtSecretFile} {
 		if rerr := os.Remove(filepath.Join(dir, f)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
@@ -952,6 +958,21 @@ func (e *Engine) Clean(projectPath string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// anyExists reports whether any of paths exists. A path that cannot be checked
+// for a reason other than its absence is an error, not a no.
+func anyExists(paths ...string) (bool, error) {
+	for _, p := range paths {
+		_, err := os.Stat(p)
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // Run executes argv inside the project's Airflow environment: the same env

@@ -467,7 +467,7 @@ func generatedRecipe(breq imagebuild.Request) string {
 // the digest of those files is part of the address: editing include/ changes
 // the image, and has to change the tag. The digest covers exactly the files the
 // image carries — the project's .dockerignore applied, and .venv, .git and
-// .astro/standalone never among them — so it does not hit the problems the
+// the local Airflow home (.airflow) never among them — so it does not hit the problems the
 // declared-Dockerfile context below did.
 //
 // A declared Dockerfile contributes the DECLARED path and the file's BYTES.

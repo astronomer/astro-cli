@@ -248,7 +248,7 @@ func TestPackageChecksTheRuntimeBuild(t *testing.T) {
 // Standalone builds no image, so it says nothing.
 func TestStartWarnsAboutLocalFilesInTheImageInDockerModeOnly(t *testing.T) {
 	const warning = "Warning: the image built from Dockerfile would copy in these local or per-machine files: " +
-		".astro/standalone. To keep them out, add it to .dockerignore"
+		".airflow. To keep them out, add it to .dockerignore"
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -266,7 +266,7 @@ func TestStartWarnsAboutLocalFilesInTheImageInDockerModeOnly(t *testing.T) {
 			d.Runtime = startRecorder{started: &started, mode: tc.mode}
 			wiringProject(t, &d, "dockerfile = 'Dockerfile'\n", "astrocrpublic.azurecr.io/runtime:3.1-12")
 			dir, _ := d.WorkingDir()
-			if err := os.MkdirAll(filepath.Join(dir, ".astro", "standalone"), 0o750); err != nil {
+			if err := os.MkdirAll(filepath.Join(dir, ".airflow"), 0o750); err != nil {
 				t.Fatal(err)
 			}
 

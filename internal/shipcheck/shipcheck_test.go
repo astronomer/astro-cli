@@ -389,11 +389,11 @@ func TestSurvey(t *testing.T) {
 
 	// A declared Dockerfile's local files, .git among them, are warned about
 	// from the same survey.
-	writeFiles(t, dir, map[string]string{"Dockerfile": "FROM python:3.12\n", ".astro/standalone/airflow.db": "", ".dockerignore": "id_rsa\n"})
+	writeFiles(t, dir, map[string]string{"Dockerfile": "FROM python:3.12\n", ".airflow/airflow.db": "", ".dockerignore": "id_rsa\n"})
 	warned = nil
 	_, err = Survey(dir, "Dockerfile", false, func(w string) { warned = append(warned, w) })
 	require.NoError(t, err)
-	assert.Contains(t, fmt.Sprint(warned), "local or per-machine files: .git, .astro/standalone")
+	assert.Contains(t, fmt.Sprint(warned), "local or per-machine files: .git, .airflow")
 }
 
 // A declared Dockerfile's context carrying Cosmos Boost files an earlier CLI

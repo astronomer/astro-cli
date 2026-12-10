@@ -737,8 +737,8 @@ func TestAstroBuildRefusesABuildSecretWhoseVariableIsUnset(t *testing.T) {
 // .dockerignore leaves them out. The package says so, and still builds.
 func TestAstroBuildWarnsAboutLocalFilesInTheContext(t *testing.T) {
 	req := declaringRequest(t, "Dockerfile", "FROM my-own-base\nCOPY . .\n")
-	require.NoError(t, os.MkdirAll(filepath.Join(req.ProjectDir, ".astro", "standalone"), 0o750))
-	require.NoError(t, os.WriteFile(filepath.Join(req.ProjectDir, ".astro", "standalone", "airflow.db"), nil, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(req.ProjectDir, ".airflow"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(req.ProjectDir, ".airflow", "airflow.db"), nil, 0o600))
 	var lines []string
 	cb := localrt.Callbacks{OnLine: func(l localrt.LogLine) { lines = append(lines, l.Text) }}
 
@@ -746,10 +746,10 @@ func TestAstroBuildWarnsAboutLocalFilesInTheContext(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, lines, 1)
 	assert.Contains(t, lines[0], "warning: ")
-	assert.Contains(t, lines[0], ".astro/standalone")
+	assert.Contains(t, lines[0], ".airflow")
 
 	lines = nil
-	require.NoError(t, os.WriteFile(filepath.Join(req.ProjectDir, ".dockerignore"), []byte(".astro/standalone/\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(req.ProjectDir, ".dockerignore"), []byte(".airflow/\n"), 0o600))
 	_, err = newAstro(&fakeBuilder{}, &fakeDocker{inspectOut: "3.1-2"}).Build(context.Background(), req, cb)
 	require.NoError(t, err)
 	assert.Empty(t, lines)

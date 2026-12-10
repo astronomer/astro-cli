@@ -222,7 +222,7 @@ func TestPlanIgnoreRules(t *testing.T) {
 // localIgnoreRules, so the assertions below cannot agree with a list that lost
 // an entry.
 var wantLocalRules = []string{
-	".astro/standalone/",
+	".airflow/",
 	".astro/worktrees/",
 	".astro/*.local.yaml",
 	".astro/*.local.yml",
@@ -395,7 +395,7 @@ func TestPlanIgnoreRulesAddsThePerMachineRules(t *testing.T) {
 		}
 		assert.Equal(t, 1, count(".astro/*.local.yaml"), "a rule already there was appended again")
 		assert.Equal(t, 0, count(".astro/otto/mcp.json"), "an anchored spelling of the rule was not recognized")
-		for _, rule := range []string{".astro/standalone/", ".astro/worktrees/", ".astro/*.local.yml", ".astro/otto/*.local.json", "plugins/fix_local_executor_pickle.py"} {
+		for _, rule := range []string{".airflow/", ".astro/worktrees/", ".astro/*.local.yml", ".astro/otto/*.local.json", "plugins/fix_local_executor_pickle.py"} {
 			assert.Equalf(t, 1, count(rule), "missing rule %q was not appended exactly once", rule)
 		}
 		assert.Contains(t, readGitignore(t, dir),
@@ -424,8 +424,8 @@ func TestGitIgnoresThePerMachineFiles(t *testing.T) {
 
 	ignored := []string{
 		".env",
-		".astro/standalone/airflow.db",
-		".astro/standalone/standalone_admin_password.txt",
+		".airflow/airflow.db",
+		".airflow/standalone_admin_password.txt",
 		".astro/worktrees/feature-x/README.md",
 		".astro/config.local.yaml",
 		".astro/config.local.yml",

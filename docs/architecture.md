@@ -426,7 +426,7 @@ The commands that failed a rule when it was written are listed per rule in [`cmd
 | `<project>/pyproject.toml` | the manifest, parsed by `pkg/manifest` | authored, committed |
 | `<project>/.venv/` | the project environment | derived, gitignored |
 | `<project>/.env` | plain project values (see [secrets.md](secrets.md)) | per-machine, gitignored |
-| `<project>/.astro/standalone/` | a standalone Airflow's `AIRFLOW_HOME`: metadata database, logs, generated admin password | per-machine, gitignored |
+| `<project>/.airflow/` | a standalone Airflow's `AIRFLOW_HOME`: metadata database, logs, generated admin password, and `fernet.key`, which encrypts the connections and Variables in that database. It is the folder Airflow's own local runs (`uv run` on a Dag file, `airflow run`) keep a project's history in, so both see the same runs and decrypt with the same key. It carries its own `.gitignore`; a start moves a home an earlier build kept at `.astro/standalone/`, and `astro local reset` removes both | per-machine, gitignored |
 | `~/.astro/` | durable per-user state: auth and config (`config.yaml`), the vault (`secrets/`), the proxy (`proxy/`) | durable |
 | `~/.cache/astro/projects/<id>/` | rebuildable runtime state (`$XDG_CACHE_HOME/astro` when set) | rebuildable |
 

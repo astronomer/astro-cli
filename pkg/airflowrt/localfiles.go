@@ -2,18 +2,20 @@ package airflowrt
 
 import "slices"
 
-// PickleFixRule is the one per-machine path outside .astro/: the LocalExecutor
+// PickleFixRule is a per-machine path outside .astro/: the LocalExecutor
 // pickling fix the standalone engine drops into plugins/ for Airflow 2 on
 // macOS (AF2PickleFixPlugin).
 const PickleFixRule = "plugins/fix_local_executor_pickle.py"
 
 // localFileRules are the per-machine files Astro tools write into a project,
-// all but one under .astro/, as .gitignore/.dockerignore rules. Each holds
+// all but two under .astro/, as .gitignore/.dockerignore rules. Each holds
 // something true of one machine and wrong, or secret, on any other:
 //
-//   - .astro/standalone/ is a standalone Airflow's AIRFLOW_HOME
-//     (StandaloneDir): its SQLite database, its logs, and the generated admin
-//     password.
+//   - .airflow/ is a standalone Airflow's AIRFLOW_HOME (StandaloneDir), shared
+//     with Airflow's own local runs: its SQLite database, its logs, the
+//     generated admin password, and fernet.key, which decrypts the
+//     connections and Variables in that database. An image carrying both
+//     ships the secrets in them.
 //   - .astro/worktrees/ holds the git worktrees Astro Desktop nests inside a
 //     project, each pointing back at this clone by absolute path.
 //   - .astro/*.local.yaml and .astro/*.local.yml cover the standalone af CLI's
@@ -69,6 +71,12 @@ func LocalFileRules() []string {
 //   - **/airflow_settings.yaml, at any depth: the 1.x CLI's local connections,
 //     variables and pools, with their values in cleartext. Nothing on Astro
 //     reads it.
+//   - .astro/standalone/, the AIRFLOW_HOME an earlier v2 build kept there,
+//     with the same database and an airflow.cfg holding its Fernet key. A
+//     start moves it to StandaloneDir; one left behind beside a newer home
+//     stays until a reset, and must not ship meanwhile. A project's
+//     .gitignore already names it, since the init that wrote that file wrote
+//     it then.
 //   - airflow.db, airflow.cfg and logs/, at the root only: what an Airflow run
 //     with the project as its AIRFLOW_HOME leaves there, a SQLite database with
 //     its connections, a config with its fernet key and database URL, and its
@@ -88,6 +96,7 @@ var shippedImageRules = []string{
 	"airflow.db",
 	"airflow.cfg",
 	"logs/",
+	LegacyStandaloneRule,
 }
 
 // ShippedImageRules returns the rules every shipped image applies beyond the

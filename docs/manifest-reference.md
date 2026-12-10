@@ -160,7 +160,7 @@ It is refused wherever the project runs, in both modes: `astro local start` and 
 
 Every path that builds an image honours it: `astro local start --docker`, `astro deploy`, `astro package`, and Astro Desktop. Standalone mode has no image and ignores it, so a project pinned to a Dockerfile gets no benefit from it there.
 
-The build context is the whole project directory, and only `.dockerignore` (or a `<Dockerfile>.dockerignore` beside the file, which Docker reads instead) keeps anything out of it. An Astro Runtime base copies the rest into the image (its ONBUILD `COPY . .`), including local secrets and the per-machine files Astro tools write: the virtualenv, git's metadata (whose config can hold a token), `.env` files at any depth, a 1.x `airflow_settings.yaml`, an Airflow run's `airflow.db`, `airflow.cfg` and `logs/` at the root, and standalone Airflow's database, config and logs under `.astro/standalone/`. When `astro init` keeps a Dockerfile, it creates that ignore file or adds each of these lines it does not already exclude, and leaves the lines already there alone:
+The build context is the whole project directory, and only `.dockerignore` (or a `<Dockerfile>.dockerignore` beside the file, which Docker reads instead) keeps anything out of it. An Astro Runtime base copies the rest into the image (its ONBUILD `COPY . .`), including local secrets and the per-machine files Astro tools write: the virtualenv, git's metadata (whose config can hold a token), `.env` files at any depth, a 1.x `airflow_settings.yaml`, an Airflow run's `airflow.db`, `airflow.cfg` and `logs/` at the root, and the local Airflow history under `.airflow/`: its database, logs and the `fernet.key` that decrypts the connections and Variables in that database (and the same under `.astro/standalone/`, where earlier v2 builds kept it). When `astro init` keeps a Dockerfile, it creates that ignore file or adds each of these lines it does not already exclude, and leaves the lines already there alone:
 
 ```
 .venv/
@@ -173,6 +173,7 @@ airflow.db
 airflow.cfg
 logs/
 .astro/standalone/
+.airflow/
 .astro/worktrees/
 .astro/*.local.yaml
 .astro/*.local.yml

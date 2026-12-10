@@ -15,9 +15,18 @@ const (
 	// caller choosing the interpreter for a project goes through PythonFallback,
 	// which also knows the Airflow releases this one is too new for.
 	DefaultPython = "3.12"
-	// StandaloneDir is the per-project directory holding a standalone Airflow's
-	// sidecar state, relative to the project root.
-	StandaloneDir = ".astro/standalone"
+	// StandaloneDir is the per-project directory a standalone Airflow uses as
+	// its AIRFLOW_HOME, relative to the project root. It is the folder
+	// Airflow's own local runs (uv run on a Dag file, airflow run, airflow
+	// standalone --project) keep a project's history in, so the two share one
+	// database and one Fernet key (fernet.key in it).
+	StandaloneDir = ".airflow"
+	// LegacyStandaloneDir is where a standalone Airflow kept its AIRFLOW_HOME
+	// before StandaloneDir: a start moves it, a reset removes it, and until
+	// then nothing may ship or export it (LegacyStandaloneRule).
+	LegacyStandaloneDir = ".astro/standalone"
+	// LegacyStandaloneRule is LegacyStandaloneDir as an ignore rule.
+	LegacyStandaloneRule = LegacyStandaloneDir + "/"
 
 	FilePermissions = os.FileMode(0o644)
 	DirPermissions  = os.FileMode(0o755)
