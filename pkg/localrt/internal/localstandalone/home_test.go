@@ -90,6 +90,80 @@ func TestPrepareHomeMovesTheLegacyHome(t *testing.T) {
 	assert.Contains(t, (*lines)[0], "moved this project's local Airflow history from .astro/standalone to .airflow")
 }
 
+// Airflow writes absolute paths into the airflow.cfg it generates. After the
+// move they name the new home, through a symlinked project path too, or
+// Airflow would open an empty database at the old one; a longer name that
+// merely starts with the old path is left alone, and so is the file's mode.
+func TestPrepareHomeRepointsTheMovedAirflowCfg(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir()) // macOS's temp dir is itself behind a link
+	require.NoError(t, err)
+	project := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, project))
+	legacy := filepath.Join(project, airflowrt.LegacyStandaloneDir)
+	resolvedLegacy := filepath.Join(target, airflowrt.LegacyStandaloneDir)
+	require.NoError(t, os.MkdirAll(legacy, 0o755))
+	cfg := "[core]\n" +
+		"dags_folder = " + filepath.Join(project, "dags") + "\n" +
+		"[database]\n" +
+		"sql_alchemy_conn = sqlite:///" + legacy + "/airflow.db\n" +
+		"[logging]\n" +
+		"base_log_folder = " + resolvedLegacy + "/logs\n" +
+		"[other]\n" +
+		"home = " + legacy + "\n" +
+		"sibling = " + legacy + "2/x\n"
+	require.NoError(t, os.WriteFile(filepath.Join(legacy, "airflow.cfg"), []byte(cfg), 0o640))
+	home := filepath.Join(project, airflowrt.StandaloneDir)
+	cb, _ := collect()
+
+	require.NoError(t, prepareHome(project, home, true, cb, fixedNow))
+
+	got, err := os.ReadFile(filepath.Join(home, "airflow.cfg"))
+	require.NoError(t, err)
+	assert.Equal(t, "[core]\n"+
+		"dags_folder = "+filepath.Join(project, "dags")+"\n"+
+		"[database]\n"+
+		"sql_alchemy_conn = sqlite:///"+home+"/airflow.db\n"+
+		"[logging]\n"+
+		"base_log_folder = "+home+"/logs\n"+
+		"[other]\n"+
+		"home = "+home+"\n"+
+		"sibling = "+legacy+"2/x\n", string(got))
+	info, err := os.Stat(filepath.Join(home, "airflow.cfg"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+}
+
+// An empty key file, from a write that never finished, holds no key anything
+// was encrypted with, so it is replaced rather than leaving the start keyless.
+func TestFernetEnvReplacesAnEmptyKeyFile(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, fernetKeyFile)
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+
+	key, found := envValue(fernetEnv(nil, home), fernetKeyEnv)
+	require.True(t, found)
+	assert.NotEmpty(t, key)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, key, string(data))
+}
+
+// Where hard links are refused, the key file is still created once, and a
+// second writer keeps the first one's key.
+func TestCreateKeyFileExclusiveKeepsTheFirstKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fernetKeyFile)
+
+	require.NoError(t, createKeyFileExclusive(path, "first"))
+	require.NoError(t, createKeyFileExclusive(path, "second"))
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "first", string(data))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
 // Both present means the new home is in use; nothing is merged or deleted.
 func TestPrepareHomeKeepsBothHomesWhenTheNewOneIsInUse(t *testing.T) {
 	project := t.TempDir()

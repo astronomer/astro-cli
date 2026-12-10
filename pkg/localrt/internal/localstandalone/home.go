@@ -95,9 +95,88 @@ func moveLegacyHome(projectPath, airflowHome string, cb rt.Callbacks, now func()
 	if err := os.Rename(legacy, airflowHome); err != nil {
 		return fmt.Errorf("moving %s to %s: %w", legacy, airflowHome, err)
 	}
+	if err := repointAirflowCfg(filepath.Join(airflowHome, "airflow.cfg"), legacyPaths(legacy), airflowHome); err != nil {
+		return fmt.Errorf("updating the moved airflow.cfg: %w", err)
+	}
 	note(fmt.Sprintf("moved this project's local Airflow history from %s to %s, where Airflow's own local runs keep it",
 		legacyStandaloneDir, airflowrt.StandaloneDir))
 	return nil
+}
+
+// legacyPaths is every spelling of the old home an airflow.cfg may hold: the
+// path as the project names it and, when a symlink lies on the way, the path
+// it resolves to, which is what Airflow saw if it was started from there.
+func legacyPaths(legacy string) []string {
+	paths := []string{legacy}
+	if parent, err := filepath.EvalSymlinks(filepath.Dir(legacy)); err == nil {
+		if resolved := filepath.Join(parent, filepath.Base(legacy)); resolved != legacy {
+			paths = append(paths, resolved)
+		}
+	}
+	return paths
+}
+
+// repointAirflowCfg rewrites the absolute paths Airflow wrote into the
+// airflow.cfg it generated in the old home (the database, the log folders, the
+// simple auth manager's passwords file) to the new home, so the moved history
+// is the one Airflow opens rather than an empty database at the old path. A
+// missing airflow.cfg is nothing to do.
+func repointAirflowCfg(cfg string, oldHomes []string, newHome string) error {
+	data, err := os.ReadFile(cfg)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	updated := string(data)
+	for _, old := range oldHomes {
+		updated = repointPath(updated, old, newHome)
+	}
+	if updated == string(data) {
+		return nil
+	}
+	info, err := os.Stat(cfg)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(cfg), ".airflow-cfg-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) //nolint:errcheck // gone after the rename; this covers a failure before it
+	if _, err := tmp.WriteString(updated); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), info.Mode().Perm()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), cfg)
+}
+
+// repointPath replaces old with newHome in text wherever old is the whole of a
+// path or a directory in it: followed by a separator, the end of a line or the
+// end of the text, never where it is the prefix of a longer name.
+func repointPath(text, old, newHome string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(text, old)
+		if i < 0 {
+			b.WriteString(text)
+			return b.String()
+		}
+		rest := text[i+len(old):]
+		b.WriteString(text[:i])
+		if rest == "" || strings.ContainsRune("/\r\n \t", rune(rest[0])) {
+			b.WriteString(newHome)
+		} else {
+			b.WriteString(old)
+		}
+		text = rest
+	}
 }
 
 // fernetEnv gap-fills the Fernet key from the home's fernetKeyFile, creating
@@ -131,15 +210,19 @@ func fernetEnv(env []string, airflowHome string) []string {
 }
 
 // projectFernetKey returns the key in airflowHome's fernetKeyFile, creating the
-// file first if it is missing.
+// file first if it is missing. An empty file, left by a write that never
+// finished, is replaced: it holds no key anything could have encrypted with.
 func projectFernetKey(airflowHome string) (string, error) {
 	path := filepath.Join(airflowHome, fernetKeyFile)
-	if key, err := readKeyFile(path); err == nil && key != "" {
+	key, err := readKeyFile(path)
+	switch {
+	case err == nil && key != "":
 		return key, nil
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return "", err
 	}
-	key := airflowCfgFernetKey(filepath.Join(airflowHome, "airflow.cfg"))
+	replace := err == nil
+	key = airflowCfgFernetKey(filepath.Join(airflowHome, "airflow.cfg"))
 	if key == "" {
 		b := make([]byte, fernetKeyBytes)
 		if _, err := rand.Read(b); err != nil {
@@ -147,7 +230,7 @@ func projectFernetKey(airflowHome string) (string, error) {
 		}
 		key = base64.URLEncoding.EncodeToString(b)
 	}
-	if err := createKeyFile(path, key); err != nil {
+	if err := createKeyFile(path, key, replace); err != nil {
 		return "", err
 	}
 	// Read back rather than returning key: a concurrent first run may have
@@ -166,7 +249,11 @@ func readKeyFile(path string) (string, error) {
 // createKeyFile writes key to path only if path does not exist, owner-only, so
 // two first runs at once agree on one key: each writes a temporary file and
 // links it into place, and the link of the second fails on the first's file.
-func createKeyFile(path, key string) error {
+// On a filesystem without hard links it creates the file exclusively instead,
+// which keeps the agreement but can leave an empty file behind a crash, which
+// projectFernetKey replaces. With replace, the existing (empty) file is
+// overwritten by renaming the temporary file over it.
+func createKeyFile(path, key string, replace bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".fernet-")
 	if err != nil {
 		return err
@@ -179,10 +266,29 @@ func createKeyFile(path, key string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Link(tmp.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
+	if replace {
+		return os.Rename(tmp.Name(), path)
+	}
+	if err := os.Link(tmp.Name(), path); err == nil || errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return createKeyFileExclusive(path, key)
+}
+
+// createKeyFileExclusive is createKeyFile for a filesystem that refuses hard
+// links: O_EXCL makes the first writer the one whose key stands.
+func createKeyFileExclusive(path, key string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, secretFilePerm)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	} else if err != nil {
 		return err
 	}
-	return nil
+	if _, err := f.WriteString(key); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // airflowCfgFernetKey reads [core] fernet_key from an airflow.cfg, "" when the
