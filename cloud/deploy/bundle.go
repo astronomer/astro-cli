@@ -217,12 +217,12 @@ func UploadBundle(tarDirPath, bundlePath, uploadURL string, prependBaseDir bool,
 		}
 	}()
 
-	// Cosmos Boost pre-deploy step, on by default, disabled via
-	// cosmos_boost.pre_deploy=false; with the setting off the deploy does not touch the tree at all. Cleanup runs
-	// first and is fatal on failure (a stale artifact must not ship inside the
-	// bundle), while stamping is best-effort (a missing artifact is safe).
-	// Artifacts left by earlier enabled deploys are removed with
-	// `astro dbt cleanup`.
+	// Cosmos Boost pre-deploy step, on by default; set
+	// cosmos_boost.pre_deploy=false to disable it, in which case the deploy
+	// does not touch the tree at all. Cleanup runs first and is fatal on
+	// failure (a stale artifact must not ship inside the bundle), while
+	// stamping is best-effort (a missing artifact is safe). Artifacts left by
+	// earlier deploys that ran the step are removed with `astro dbt cleanup`.
 	if config.CFG.CosmosBoostPreDeploy.GetBool() {
 		if err := cosmosboost.EnsureClean(bundlePath); err != nil {
 			return "", err
