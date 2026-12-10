@@ -25,6 +25,7 @@ var wantDockerignoreRules = []string{
 	"airflow.cfg",
 	"logs/",
 	".astro/standalone/",
+	".airflow/",
 	".astro/worktrees/",
 	".astro/*.local.yaml",
 	".astro/*.local.yml",
@@ -94,7 +95,7 @@ func TestPlanDockerignore(t *testing.T) {
 
 	t.Run("broader patterns count", func(t *testing.T) {
 		dir := t.TempDir()
-		writeProjectFile(t, dir, ".dockerignore", "**/.venv\n**/.git\n**/.env*\n**/airflow_settings.yaml\nairflow.*\nlogs\n.astro\nplugins/fix_*.py\n")
+		writeProjectFile(t, dir, ".dockerignore", "**/.venv\n**/.git\n**/.env*\n**/airflow_settings.yaml\nairflow.*\nlogs\n.astro\n.airflow\nplugins/fix_*.py\n")
 		assert.Nil(t, applyDockerignore(t, dir))
 	})
 
@@ -137,7 +138,7 @@ func localStateProject(t *testing.T) string {
 	for _, rel := range []string{
 		"Dockerfile",
 		".venv/bin/python",
-		".astro/standalone/airflow.db",
+		".airflow/airflow.db",
 		".astro/config.local.yaml",
 		".astro/config.yaml",
 		".astro/otto/permissions.json",
@@ -151,24 +152,24 @@ func localStateProject(t *testing.T) string {
 func TestLocalFilesWarning(t *testing.T) {
 	t.Run("no ignore file names every per-machine file there", func(t *testing.T) {
 		dir := localStateProject(t)
-		assert.Equal(t, []string{".venv", ".astro/standalone", ".astro/config.local.yaml"}, unignoredLocalFiles(dir, ".dockerignore"))
+		assert.Equal(t, []string{".venv", ".airflow", ".astro/config.local.yaml"}, unignoredLocalFiles(dir, ".dockerignore"))
 		assert.Equal(t, "the image built from Dockerfile would copy in these local or per-machine files: "+
-			".venv, .astro/standalone, .astro/config.local.yaml. To keep them out, add them to .dockerignore",
+			".venv, .airflow, .astro/config.local.yaml. To keep them out, add them to .dockerignore",
 			LocalFilesWarning(dir, "Dockerfile"))
 	})
 
 	t.Run("a 1.x ignore file leaves the .astro ones", func(t *testing.T) {
 		dir := localStateProject(t)
 		writeProjectFile(t, dir, ".dockerignore", dockerignore1x)
-		assert.Equal(t, []string{".astro/standalone", ".astro/config.local.yaml"}, unignoredLocalFiles(dir, ".dockerignore"))
+		assert.Equal(t, []string{".airflow", ".astro/config.local.yaml"}, unignoredLocalFiles(dir, ".dockerignore"))
 	})
 
 	t.Run("one file", func(t *testing.T) {
 		dir := t.TempDir()
-		writeProjectFile(t, dir, ".astro/standalone/airflow.db", "")
+		writeProjectFile(t, dir, ".airflow/airflow.db", "")
 		writeProjectFile(t, dir, "docker/Dockerfile", "")
 		assert.Equal(t, "the image built from docker/Dockerfile would copy in these local or per-machine files: "+
-			".astro/standalone. To keep them out, add it to .dockerignore",
+			".airflow. To keep them out, add it to .dockerignore",
 			LocalFilesWarning(dir, "docker/Dockerfile"))
 	})
 
@@ -180,18 +181,18 @@ func TestLocalFilesWarning(t *testing.T) {
 
 	t.Run("a rule for a directory's contents counts", func(t *testing.T) {
 		dir := localStateProject(t)
-		writeProjectFile(t, dir, ".dockerignore", ".venv/**\n.astro/standalone/*\n.astro/*.local.yaml\n")
+		writeProjectFile(t, dir, ".dockerignore", ".venv/**\n.airflow/*\n.astro/*.local.yaml\n")
 		assert.Empty(t, LocalFilesWarning(dir, "Dockerfile"))
 		applyDockerignore(t, dir)
 		got := readDockerignoreFile(t, dir)
 		assert.NotContains(t, got, "\n.venv/\n", "init appended a directory whose contents were already left out")
-		assert.NotContains(t, got, "\n.astro/standalone/\n")
+		assert.NotContains(t, got, "\n.airflow/\n")
 	})
 
 	t.Run("a project path with glob characters", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "proj[1]")
-		writeProjectFile(t, dir, ".astro/standalone/airflow.db", "")
-		assert.Contains(t, LocalFilesWarning(dir, "Dockerfile"), ": .astro/standalone.")
+		writeProjectFile(t, dir, ".airflow/airflow.db", "")
+		assert.Contains(t, LocalFilesWarning(dir, "Dockerfile"), ": .airflow.")
 	})
 
 	t.Run("a rule for any depth finds nested files, and not what the ignore file drops", func(t *testing.T) {
@@ -264,7 +265,7 @@ func TestPlanWritesDockerignoreForAKeptDockerfile(t *testing.T) {
 				return
 			}
 			assert.Contains(t, res.Updated, ".dockerignore (added the per-machine rules)")
-			assert.Contains(t, readDockerignoreFile(t, dir), "\n.astro/standalone/\n")
+			assert.Contains(t, readDockerignoreFile(t, dir), "\n.airflow/\n")
 		})
 	}
 }

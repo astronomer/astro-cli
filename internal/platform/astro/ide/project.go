@@ -517,14 +517,15 @@ func gitignoreMatcher(root string, notes io.Writer) gitignore.Matcher {
 }
 
 // localFiles matches the per-machine files Astro tools write into a project
-// (airflowrt.LocalFileRules): a standalone Airflow's database, logs and admin
-// password, local instance files, Desktop's MCP token. They are true of this
-// machine only, so an export leaves them out whatever the project's own
-// .gitignore says, as a generated image does.
+// (airflowrt.LocalFileRules): a standalone Airflow's database, logs, admin
+// password and Fernet key, local instance files, Desktop's MCP token. They are
+// true of this machine only, so an export leaves them out whatever the
+// project's own .gitignore says, as a generated image does. So is the home an
+// earlier build kept at airflowrt.LegacyStandaloneDir, until a start moves it.
 var localFiles = localFileMatcher()
 
 func localFileMatcher() gitignore.Matcher {
-	rules := airflowrt.LocalFileRules()
+	rules := append(airflowrt.LocalFileRules(), airflowrt.LegacyStandaloneRule)
 	patterns := make([]gitignore.Pattern, 0, len(rules))
 	for _, rule := range rules {
 		patterns = append(patterns, gitignore.ParsePattern(rule, nil))

@@ -36,7 +36,7 @@ __pycache__/
 
 # Per-machine files Astro tools write into the project: local Airflow
 # state, credentials and tokens.
-.astro/standalone/
+.airflow/
 .astro/worktrees/
 .astro/*.local.yaml
 .astro/*.local.yml

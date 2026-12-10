@@ -43,9 +43,12 @@ func TestCreateArchiveLeavesOutPerMachineFiles(t *testing.T) {
 		"plugins/my_plugin.py",
 	}
 	left := []string{
+		".airflow/airflow.db",
+		".airflow/fernet.key",
+		".airflow/standalone_admin_password.txt",
+		".airflow/logs/scheduler/latest.log",
 		".astro/standalone/airflow.db",
-		".astro/standalone/standalone_admin_password.txt",
-		".astro/standalone/logs/scheduler/latest.log",
+		".astro/standalone/airflow.cfg",
 		".astro/worktrees/feature/dags/main.py",
 		".astro/config.local.yaml",
 		".astro/config.local.lock",
