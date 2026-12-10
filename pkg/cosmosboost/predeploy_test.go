@@ -152,7 +152,7 @@ func TestEnsureCleanRemovesStaleArtifacts(t *testing.T) {
 
 // TestEnsureCleanFailsOnForeignSidecar pins the strict-ownership contract for
 // deploys: cleanup never deletes a file it does not own, but the plugin would
-// consume its version.hash all the same - so an enabled deploy must stop and
+// consume its version.hash all the same - so a deploy must stop and
 // ask for manual removal instead of shipping it.
 func TestEnsureCleanFailsOnForeignSidecar(t *testing.T) {
 	dir := t.TempDir()

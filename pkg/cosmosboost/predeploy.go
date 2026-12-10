@@ -2,6 +2,7 @@ package cosmosboost
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,17 +36,28 @@ func slimManifestEnabled() bool {
 // manifest gets a hash sidecar too, plus a slim, field-filtered copy for
 // the plugin to load in place of the full manifest at DAG-parse time.
 func PreDeploy(path string) error {
+	_, err := runPreDeploy(path)
+	return err
+}
+
+// runPreDeploy is PreDeploy that also returns the summary, so callers can tell
+// whether any unit was processed.
+func runPreDeploy(path string) (precompute.Summary, error) {
 	opts := precompute.Options{SlimManifest: slimManifestEnabled()}
 	summary, err := precompute.Run([]string{path}, version.CurrVersion, opts)
 	if err != nil {
-		return fmt.Errorf("running the Cosmos Boost pre-deploy step: %w", err)
+		return summary, fmt.Errorf("running the Cosmos Boost pre-deploy step: %w", err)
 	}
 	debugReport("pre-deploy", summary)
 	if failed := summary.CountFailed(); failed > 0 {
-		return fmt.Errorf("the Cosmos Boost pre-deploy step failed for %d unit(s) (re-run with --verbosity debug for details)", failed)
+		return summary, fmt.Errorf("the Cosmos Boost pre-deploy step failed for %d unit(s) (re-run with --verbosity debug for details)", failed)
 	}
-	return nil
+	return summary, nil
 }
+
+// errCleanupWalk marks a cleanup that could not walk its roots (as opposed to
+// failing to remove a specific file).
+var errCleanupWalk = errors.New("walking for Cosmos Boost artifacts")
 
 // cleanupRoots deletes the sidecars earlier pre-deploy runs wrote under
 // roots. Files this integration did not write are left in place; the summary
@@ -53,7 +65,7 @@ func PreDeploy(path string) error {
 func cleanupRoots(roots []string) (precompute.CleanupSummary, error) {
 	summary, err := precompute.Cleanup(roots)
 	if err != nil {
-		return summary, fmt.Errorf("removing the Cosmos Boost artifacts: %w", err)
+		return summary, fmt.Errorf("removing the Cosmos Boost artifacts: %w: %w", errCleanupWalk, err)
 	}
 	debugReport("cleanup", summary)
 	if failed := summary.CountFailed(); failed > 0 {
@@ -75,12 +87,15 @@ func removeArtifacts(roots []string) error {
 //
 // That includes sidecars from an unrecognized producer: cleanup deliberately
 // never deletes a file it does not own, but the plugin would consume its
-// version.hash all the same if the deploy shipped it - so an enabled deploy
+// version.hash all the same if the deploy shipped it - so the deploy
 // stops and asks for manual removal instead. `astro dbt cleanup` keeps
 // preserving such files.
 func EnsureClean(path string) error {
 	summary, err := cleanupRoots([]string{path})
 	if err != nil {
+		if errors.Is(err, errCleanupWalk) {
+			return fmt.Errorf("%w; fix the access problem on the path above (for example, directory permissions) and retry", err)
+		}
 		return fmt.Errorf("%w; remove the reported files (or run 'astro dbt cleanup %s') and retry", err, path)
 	}
 	var kept []string
@@ -101,11 +116,15 @@ func EnsureClean(path string) error {
 // time. Callers must run EnsureClean first: writing nothing is safe, leaving
 // something stale is not.
 func BestEffortPreDeploy(path string) {
-	if err := PreDeploy(path); err != nil {
+	summary, err := runPreDeploy(path)
+	if err != nil {
 		fmt.Printf("Warning: the Cosmos Boost pre-deploy step failed, continuing deploy: %s\n", err)
 		return
 	}
-	fmt.Println("Cosmos Boost pre-deploy step complete")
+	// Non-dbt projects process no units; stay silent for them.
+	if len(summary.Results) > 0 {
+		fmt.Println("Cosmos Boost pre-deploy step complete")
+	}
 }
 
 // reporter is the common shape of the precompute summaries.
