@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -397,10 +398,17 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
+		healthcheck:
+			test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+			interval: 10s
+			retries: 5
+			start_period: 30s
+			timeout: 10s
 
   db-migration:
     depends_on:
-      - postgres
+			postgres:
+				condition: service_healthy
     image: test-project-name/airflow:latest
     command:
       - airflow
@@ -522,6 +530,8 @@ services:
 `
 		cfg, err := generateConfig("test-project-name", "airflow_home", ".env", "", "airflow_settings.yaml", map[string]string{runtimeVersionLabelName: "3.0-1"})
 		s.NoError(err)
+		expectedCfg = strings.ReplaceAll(expectedCfg, "\t", "  ")
+		expectedCfg = strings.Replace(expectedCfg, "timeout: 10s\n\n  db-migration:", "timeout: 10s\n  db-migration:", 1)
 		s.Equal(expectedCfg, cfg)
 	})
 }
