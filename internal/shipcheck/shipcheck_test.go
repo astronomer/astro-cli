@@ -396,6 +396,26 @@ func TestSurvey(t *testing.T) {
 	assert.Contains(t, fmt.Sprint(warned), "local or per-machine files: .git, .airflow")
 }
 
+// A declared Dockerfile whose .dockerignore predates the move to .airflow/
+// lists only the old home. The key in the new one is ignored by the home's own
+// .gitignore and matched by nothing in .dockerignore, so the build is refused
+// rather than baking it into the image.
+func TestSurveyRefusesTheLocalFernetKeyInADeclaredContext(t *testing.T) {
+	needsGit(t)
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	writeFiles(t, dir, map[string]string{
+		"Dockerfile":          "FROM python:3.12\nCOPY . .\n",
+		".dockerignore":       ".astro/standalone/\n",
+		".airflow/.gitignore": "*\n",
+		".airflow/fernet.key": "k",
+		".airflow/airflow.db": "",
+	})
+
+	_, err := Survey(dir, "Dockerfile", false, func(string) {})
+	assert.ErrorContains(t, err, "fernet.key looks like credentials")
+}
+
 // A declared Dockerfile's context carrying Cosmos Boost files an earlier CLI
 // wrote is warned about, naming them, and the build goes ahead; a file from
 // another producer, and a generated build, which leaves them out, are not.

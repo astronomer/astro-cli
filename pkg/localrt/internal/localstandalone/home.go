@@ -96,6 +96,12 @@ func moveLegacyHome(projectPath, airflowHome string, cb rt.Callbacks, now func()
 		return fmt.Errorf("moving %s to %s: %w", legacy, airflowHome, err)
 	}
 	if err := repointAirflowCfg(filepath.Join(airflowHome, "airflow.cfg"), legacyPaths(legacy), airflowHome); err != nil {
+		// Put the home back: a moved home whose airflow.cfg still names the old
+		// path would have the next start, finding nothing to move, open an empty
+		// database there. Back in place, the next start tries the whole move again.
+		if rerr := os.Rename(airflowHome, legacy); rerr != nil {
+			return fmt.Errorf("updating the moved airflow.cfg: %w; moving %s back to %s also failed: %w", err, airflowHome, legacy, rerr)
+		}
 		return fmt.Errorf("updating the moved airflow.cfg: %w", err)
 	}
 	note(fmt.Sprintf("moved this project's local Airflow history from %s to %s, where Airflow's own local runs keep it",

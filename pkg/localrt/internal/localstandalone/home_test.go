@@ -133,6 +133,30 @@ func TestPrepareHomeRepointsTheMovedAirflowCfg(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 }
 
+// A move whose airflow.cfg cannot be rewritten is undone, so the next start
+// finds the old home and tries again, instead of opening an empty database at
+// the path the unrewritten airflow.cfg still names.
+func TestPrepareHomePutsTheHomeBackWhenTheCfgCannotBeRewritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	project := t.TempDir()
+	legacy := filepath.Join(project, airflowrt.LegacyStandaloneDir)
+	require.NoError(t, os.MkdirAll(legacy, 0o755))
+	// An unreadable airflow.cfg: the rename works, the rewrite does not.
+	require.NoError(t, os.WriteFile(filepath.Join(legacy, "airflow.cfg"),
+		[]byte("sql_alchemy_conn = sqlite:///"+legacy+"/airflow.db\n"), 0o000))
+	home := filepath.Join(project, airflowrt.StandaloneDir)
+	cb, lines := collect()
+
+	err := prepareHome(project, home, true, cb, fixedNow)
+
+	require.ErrorContains(t, err, "updating the moved airflow.cfg")
+	assert.DirExists(t, legacy)
+	assert.NoDirExists(t, home)
+	assert.Empty(t, *lines, "nothing was moved, so nothing is announced")
+}
+
 // An empty key file, from a write that never finished, holds no key anything
 // was encrypted with, so it is replaced rather than leaving the start keyless.
 func TestFernetEnvReplacesAnEmptyKeyFile(t *testing.T) {
