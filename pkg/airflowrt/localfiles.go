@@ -71,10 +71,10 @@ func LocalFileRules() []string {
 //   - **/airflow_settings.yaml, at any depth: the 1.x CLI's local connections,
 //     variables and pools, with their values in cleartext. Nothing on Astro
 //     reads it.
-//   - .astro/standalone/, the AIRFLOW_HOME an earlier v2 build kept there,
+//   - .astro/standalone/, the AIRFLOW_HOME 1.x and earlier v2 builds kept there,
 //     with the same database and an airflow.cfg holding its Fernet key. A
-//     start moves it to StandaloneDir; one left behind beside a newer home
-//     stays until a reset, and must not ship meanwhile. A project's
+//     start does not move it; it stays, named by each start, until it is deleted or
+//     a reset removes it, and must not ship meanwhile. A project's
 //     .gitignore already names it, since the init that wrote that file wrote
 //     it then.
 //   - airflow.db, airflow.cfg and logs/, at the root only: what an Airflow run

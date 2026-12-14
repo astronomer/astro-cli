@@ -27,9 +27,9 @@ import (
 // which is fernetKeyFile.
 
 const (
-	// legacyStandaloneDir is where this engine kept AIRFLOW_HOME before it
-	// moved to StandaloneDir. A start moves it (prepareHome) and a reset
-	// removes it (Clean).
+	// legacyStandaloneDir is where this engine, and 1.x before it, kept
+	// AIRFLOW_HOME before it moved to StandaloneDir. A start names it if it is
+	// still there (prepareHome) and a reset removes it (Clean).
 	legacyStandaloneDir = airflowrt.LegacyStandaloneDir
 	// fernetKeyFile holds the project's Fernet key inside AIRFLOW_HOME, where
 	// Airflow's local runs keep it, so a connection saved through this engine's
@@ -45,16 +45,20 @@ const (
 	fernetKeyBytes = 32
 )
 
-// prepareHome makes airflowHome ready for a start. A project still holding its
-// history at the old location has it moved, when the home is the default one
-// and nothing is there yet; a plan that relocates the home is left alone, since
-// its builder chose the place. The note goes out as one system line, so the
-// move is said once, by the start that makes it.
-func prepareHome(projectPath, airflowHome string, defaultHome bool, cb rt.Callbacks, now func() time.Time) error {
-	if defaultHome {
-		if err := moveLegacyHome(projectPath, airflowHome, cb, now); err != nil {
-			return err
-		}
+// prepareHome makes airflowHome ready for a start, and names the old home in a
+// system line while it is still there.
+//
+// The old home is not moved. Airflow writes absolute paths into the airflow.cfg
+// it generates, so a moved home needs its config rewritten as well, and that is
+// a lot to carry for a one-time move of local development history. A start
+// begins a fresh history in the new home instead and says where the old one is,
+// until the user deletes it or a reset removes it.
+func prepareHome(projectPath, airflowHome string, cb rt.Callbacks, now func() time.Time) error {
+	legacy := filepath.Join(projectPath, legacyStandaloneDir)
+	if _, err := os.Stat(legacy); err == nil && cb.OnLine != nil {
+		cb.OnLine(rt.LogLine{Component: "system", Time: now(), Text: fmt.Sprintf(
+			"local Airflow history from an earlier CLI is in %s and is no longer used; this project's history is now kept in %s. Delete %s, or astro local reset removes it with the rest",
+			legacyStandaloneDir, airflowrt.StandaloneDir, legacyStandaloneDir)})
 	}
 	if err := os.MkdirAll(airflowHome, airflowrt.DirPermissions); err != nil {
 		return fmt.Errorf("creating %s: %w", airflowHome, err)
@@ -68,123 +72,6 @@ func prepareHome(projectPath, airflowHome string, defaultHome bool, cb rt.Callba
 	return nil
 }
 
-// moveLegacyHome renames the old home to the new one. Both present means the
-// new one is already in use, by this engine or by a script's run, and neither
-// is merged into the other: the old one stays, named in a note, until a reset
-// or the user removes it.
-func moveLegacyHome(projectPath, airflowHome string, cb rt.Callbacks, now func() time.Time) error {
-	legacy := filepath.Join(projectPath, legacyStandaloneDir)
-	if _, err := os.Stat(legacy); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	note := func(text string) {
-		if cb.OnLine != nil {
-			cb.OnLine(rt.LogLine{Component: "system", Time: now(), Text: text})
-		}
-	}
-	if _, err := os.Stat(airflowHome); err == nil {
-		note(fmt.Sprintf("this project's local Airflow history is in %s; the older one in %s is no longer used, and astro local reset removes it",
-			airflowrt.StandaloneDir, legacyStandaloneDir))
-		return nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.Rename(legacy, airflowHome); err != nil {
-		return fmt.Errorf("moving %s to %s: %w", legacy, airflowHome, err)
-	}
-	if err := repointAirflowCfg(filepath.Join(airflowHome, "airflow.cfg"), legacyPaths(legacy), airflowHome); err != nil {
-		// Put the home back: a moved home whose airflow.cfg still names the old
-		// path would have the next start, finding nothing to move, open an empty
-		// database there. Back in place, the next start tries the whole move again.
-		if rerr := os.Rename(airflowHome, legacy); rerr != nil {
-			return fmt.Errorf("updating the moved airflow.cfg: %w; moving %s back to %s also failed: %w", err, airflowHome, legacy, rerr)
-		}
-		return fmt.Errorf("updating the moved airflow.cfg: %w", err)
-	}
-	note(fmt.Sprintf("moved this project's local Airflow history from %s to %s, where Airflow's own local runs keep it",
-		legacyStandaloneDir, airflowrt.StandaloneDir))
-	return nil
-}
-
-// legacyPaths is every spelling of the old home an airflow.cfg may hold: the
-// path as the project names it and, when a symlink lies on the way, the path
-// it resolves to, which is what Airflow saw if it was started from there.
-func legacyPaths(legacy string) []string {
-	paths := []string{legacy}
-	if parent, err := filepath.EvalSymlinks(filepath.Dir(legacy)); err == nil {
-		if resolved := filepath.Join(parent, filepath.Base(legacy)); resolved != legacy {
-			paths = append(paths, resolved)
-		}
-	}
-	return paths
-}
-
-// repointAirflowCfg rewrites the absolute paths Airflow wrote into the
-// airflow.cfg it generated in the old home (the database, the log folders, the
-// simple auth manager's passwords file) to the new home, so the moved history
-// is the one Airflow opens rather than an empty database at the old path. A
-// missing airflow.cfg is nothing to do.
-func repointAirflowCfg(cfg string, oldHomes []string, newHome string) error {
-	data, err := os.ReadFile(cfg)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	updated := string(data)
-	for _, old := range oldHomes {
-		updated = repointPath(updated, old, newHome)
-	}
-	if updated == string(data) {
-		return nil
-	}
-	info, err := os.Stat(cfg)
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(cfg), ".airflow-cfg-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) //nolint:errcheck // gone after the rename; this covers a failure before it
-	if _, err := tmp.WriteString(updated); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), info.Mode().Perm()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), cfg)
-}
-
-// repointPath replaces old with newHome in text wherever old is the whole of a
-// path or a directory in it: followed by a separator, the end of a line or the
-// end of the text, never where it is the prefix of a longer name.
-func repointPath(text, old, newHome string) string {
-	var b strings.Builder
-	for {
-		i := strings.Index(text, old)
-		if i < 0 {
-			b.WriteString(text)
-			return b.String()
-		}
-		rest := text[i+len(old):]
-		b.WriteString(text[:i])
-		if rest == "" || strings.ContainsRune("/\r\n \t", rune(rest[0])) {
-			b.WriteString(newHome)
-		} else {
-			b.WriteString(old)
-		}
-		text = rest
-	}
-}
-
 // fernetEnv gap-fills the Fernet key from the home's fernetKeyFile, creating
 // the file when it is missing. A key the shell, the project's .env or the plan
 // already set passes through, as any other value does.
@@ -192,9 +79,9 @@ func repointPath(text, old, newHome string) string {
 // The key is set rather than left to airflow.cfg because Airflow's local runs
 // read it from fernetKeyFile and pass it the same way: an Airflow generating
 // its own key into airflow.cfg would encrypt rows a script's run cannot read.
-// A home that already has an airflow.cfg key, from a start before this file
-// existed, seeds the file with that key, so the rows already there stay
-// readable.
+// A home that already has an airflow.cfg key, written by an Airflow command run
+// before the first start, seeds the file with that key, so the rows already
+// there stay readable.
 //
 // A home that does not exist yet is left alone: a command run before any start
 // gets no key, Airflow writes one into airflow.cfg if it needs one, and the

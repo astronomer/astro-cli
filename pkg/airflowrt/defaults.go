@@ -22,8 +22,8 @@ const (
 	// database and one Fernet key (fernet.key in it).
 	StandaloneDir = ".airflow"
 	// LegacyStandaloneDir is where a standalone Airflow kept its AIRFLOW_HOME
-	// before StandaloneDir: a start moves it, a reset removes it, and until
-	// then nothing may ship or export it (LegacyStandaloneRule).
+	// before StandaloneDir, in 1.x and earlier v2 builds: a start names it, a reset
+	// removes it, and until then nothing may ship or export it (LegacyStandaloneRule).
 	LegacyStandaloneDir = ".astro/standalone"
 	// LegacyStandaloneRule is LegacyStandaloneDir as an ignore rule.
 	LegacyStandaloneRule = LegacyStandaloneDir + "/"

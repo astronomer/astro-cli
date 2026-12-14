@@ -228,7 +228,7 @@ func (e *Engine) Start(ctx context.Context, p rt.Plan, cb rt.Callbacks) (af rt.A
 	}
 
 	airflowHome := planAirflowHome(p, projectPath)
-	if err := prepareHome(projectPath, airflowHome, p.AirflowHome == "", cb, e.now); err != nil {
+	if err := prepareHome(projectPath, airflowHome, cb, e.now); err != nil {
 		return nil, err
 	}
 

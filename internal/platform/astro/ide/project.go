@@ -521,7 +521,7 @@ func gitignoreMatcher(root string, notes io.Writer) gitignore.Matcher {
 // password and Fernet key, local instance files, Desktop's MCP token. They are
 // true of this machine only, so an export leaves them out whatever the
 // project's own .gitignore says, as a generated image does. So is the home an
-// earlier build kept at airflowrt.LegacyStandaloneDir, until a start moves it.
+// earlier build kept at airflowrt.LegacyStandaloneDir, until it is deleted or a reset removes it.
 var localFiles = localFileMatcher()
 
 func localFileMatcher() gitignore.Matcher {
