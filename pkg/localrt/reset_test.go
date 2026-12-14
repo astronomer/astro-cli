@@ -22,16 +22,21 @@ import (
 )
 
 // standaloneProject is a project directory carrying what a standalone run
-// leaves behind: AIRFLOW_HOME with the metadata database, the venv, and a dag
-// of the user's own to prove reset does not reach past what it derived.
+// leaves behind: AIRFLOW_HOME with the metadata database, the venv, the log
+// every start writes in the state dir, and a dag of the user's own to prove
+// reset does not reach past what it derived. Call it after isolatedRuntime,
+// which points the state dir at a temporary cache.
 func standaloneProject(t *testing.T) (dir, airflowHome, venv string) {
 	t.Helper()
 	dir = t.TempDir()
 	airflowHome = filepath.Join(dir, airflowrt.StandaloneDir)
 	venv = filepath.Join(dir, ".venv")
+	stateDir, err := StateDir(dir)
+	require.NoError(t, err)
 	for _, f := range []string{
 		filepath.Join(airflowHome, "airflow.db"),
 		filepath.Join(venv, "bin", "python"),
+		filepath.Join(stateDir, "airflow.log"),
 		filepath.Join(dir, "dags", "hello.py"),
 	} {
 		require.NoError(t, os.MkdirAll(filepath.Dir(f), 0o755))

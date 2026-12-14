@@ -34,7 +34,7 @@ func buildTestEnv(t *testing.T, goos, airflowVersion string, planEnv map[string]
 	e.goos = goos
 	project := t.TempDir()
 	p := rt.Plan{ProjectPath: project, Mode: rt.ModeStandalone, AirflowVersion: airflowVersion, Env: planEnv}
-	return e.buildEnv(p, project, t.TempDir(), filepath.Join(project, ".astro", "standalone"), 8123)
+	return e.buildEnv(p, project, t.TempDir(), filepath.Join(project, ".airflow"), 8123)
 }
 
 func unsetDevDefaults(t *testing.T) {
@@ -188,19 +188,27 @@ func TestBuildEnvWritesTheJWTSecretOwnerOnly(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-// The engine adds no Fernet key of its own. Airflow keeps the project's key in
-// airflow.cfg under AIRFLOW_HOME, and an environment value would outrank it and
-// orphan every row encrypted with it. A key the user supplies is not covered
-// here: it passes through like any other value.
-func TestBuildEnvAddsNoFernetKeyOfItsOwn(t *testing.T) {
-	t.Setenv("AIRFLOW__CORE__FERNET_KEY", "")
-	require.NoError(t, os.Unsetenv("AIRFLOW__CORE__FERNET_KEY"))
+// The Fernet key is the one in the home's fernet.key, the file Airflow's own
+// local runs read, on both generations; a key the plan supplies wins over it.
+func TestBuildEnvTakesTheFernetKeyFromTheHome(t *testing.T) {
+	t.Setenv(fernetKeyEnv, "")
+	require.NoError(t, os.Unsetenv(fernetKeyEnv))
 
 	for _, version := range []string{"2.10.5", "3.0.2"} {
 		t.Run(version, func(t *testing.T) {
-			env := buildTestEnv(t, "linux", version, nil)
-			_, found := envValue(env, "AIRFLOW__CORE__FERNET_KEY")
-			assert.False(t, found, "buildEnv set AIRFLOW__CORE__FERNET_KEY, which overrides airflow.cfg")
+			e, _, _ := testEngine(t)
+			project := t.TempDir()
+			home := filepath.Join(project, ".airflow")
+			require.NoError(t, os.MkdirAll(home, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(home, fernetKeyFile), []byte("from-the-file\n"), 0o600))
+
+			p := rt.Plan{ProjectPath: project, Mode: rt.ModeStandalone, AirflowVersion: version}
+			got, _ := envValue(e.buildEnv(p, project, t.TempDir(), home, 8123), fernetKeyEnv)
+			assert.Equal(t, "from-the-file", got)
+
+			p.Env = map[string]string{fernetKeyEnv: "from-the-plan"}
+			got, _ = envValue(e.buildEnv(p, project, t.TempDir(), home, 8123), fernetKeyEnv)
+			assert.Equal(t, "from-the-plan", got)
 		})
 	}
 }

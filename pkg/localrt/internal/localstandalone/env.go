@@ -28,15 +28,11 @@ const goosDarwin = "darwin"
 // wherever the environment so far left a key unset, and the loopback bind
 // over everything (docs/architecture.md, "Defaults").
 //
-// The engine adds no AIRFLOW__CORE__FERNET_KEY of its own, deliberately. When
-// no key is configured the first time Airflow (2 or 3) is imported under
-// AIRFLOW_HOME, it generates one and writes it into airflow.cfg there,
-// owner-only, so connections and Variables in the metadata DB beside it are
-// encrypted, and every later process run with the same AIRFLOW_HOME decrypts
-// them with the same key. An environment value outranks airflow.cfg, so adding
-// one here would orphan every row already encrypted under the airflow.cfg key.
-// A key the user supplies (shell, .env or the plan) passes through like any
-// other value; keeping it stable is then theirs to do.
+// The Fernet key comes from the home's fernet.key (fernetEnv), the file
+// Airflow's own local runs read, so the connections and Variables this
+// Airflow encrypts are readable by a script's run in the same home. A key the
+// user supplies (shell, .env or the plan) passes through like any other value;
+// keeping it stable is then theirs to do.
 func (e *Engine) buildEnv(p rt.Plan, projectPath, stateDir, airflowHome string, port int) []string {
 	env := airflowrt.BuildEnv(projectPath, strconv.Itoa(port), "")
 	// BuildEnv hardcodes AIRFLOW_HOME to the default location; honor the
@@ -64,7 +60,7 @@ func (e *Engine) buildEnv(p rt.Plan, projectPath, stateDir, airflowHome string, 
 			env = append(env, "NO_PROXY=*", "no_proxy=*")
 		}
 	}
-	return devEnv(jwtEnv(env, stateDir))
+	return devEnv(jwtEnv(fernetEnv(env, airflowHome), stateDir))
 }
 
 // jwtEnv gap-fills the JWT signing settings AF3's api-server needs set
@@ -238,7 +234,7 @@ func (e *Engine) shellEnv(rec localstate.Record) ([]string, error) {
 			env = append(env, "NO_PROXY=*", "no_proxy=*")
 		}
 	}
-	env = devEnv(jwtEnv(env, stateDir))
+	env = devEnv(jwtEnv(fernetEnv(env, filepath.Join(rec.ProjectPath, airflowrt.StandaloneDir)), stateDir))
 	return append(env, "VIRTUAL_ENV="+filepath.Join(rec.ProjectPath, ".venv")), nil
 }
 

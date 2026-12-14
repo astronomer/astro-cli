@@ -41,8 +41,8 @@ func EnvIgnored(projectDir string) (bool, error) {
 // image a deploy generates (pkg/imagebuild) leaves out the same files.
 var localIgnoreRules = airflowrt.LocalFileRules()
 
-// pickleFixRule is the one per-machine rule outside .astro/, and the one that
-// carries a comment of its own, because nothing in its path says a tool wrote it.
+// pickleFixRule is the one per-machine rule that carries a comment of its own,
+// because nothing in its path says a tool wrote it.
 const pickleFixRule = airflowrt.PickleFixRule
 
 // localIgnoreNotes are comment lines written directly above a rule, in the
@@ -164,7 +164,7 @@ func hasIgnoreRule(content, rule string) bool {
 
 // ruleSample is a path rule names, for asking a matcher whether the rule is
 // still in force: its wildcards filled in (.astro/*.local.yaml is
-// .astro/x.local.yaml), and a directory rule (.astro/standalone/) asked as
+// .astro/x.local.yaml), and a directory rule (.airflow/) asked as
 // that directory.
 func ruleSample(rule string) (parts []string, isDir bool) {
 	rule = strings.TrimPrefix(rule, "/")

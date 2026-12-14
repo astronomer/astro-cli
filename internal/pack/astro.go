@@ -467,8 +467,8 @@ func generatedRecipe(breq imagebuild.Request) string {
 // the digest of those files is part of the address: editing include/ changes
 // the image, and has to change the tag. The digest covers exactly the files the
 // image carries — the project's .dockerignore applied, and .venv, .git and
-// .astro/standalone never among them — so it does not hit the problems the
-// declared-Dockerfile context below did.
+// the local Airflow home (.airflow) never among them — so it does not hit the
+// problems the declared-Dockerfile context below did.
 //
 // A declared Dockerfile contributes the DECLARED path and the file's BYTES.
 //
@@ -480,8 +480,8 @@ func generatedRecipe(breq imagebuild.Request) string {
 // NOT the build CONTEXT, which the Dockerfile can also COPY from, so this
 // address is incomplete and knowingly so. A first attempt hashed the whole
 // project directory and had to be withdrawn: `astro init` wrote no
-// .dockerignore then, standalone provisions <project>/.venv, and AIRFLOW_HOME is
-// <project>/.astro/standalone — so the walk read a virtualenv full of
+// .dockerignore then, standalone provisions <project>/.venv, and AIRFLOW_HOME
+// was <project>/.astro/standalone (.airflow now) — so the walk read a virtualenv full of
 // host-absolute symlinks, a .git directory full of timestamps, and a live SQLite
 // database. The tag then differed between a laptop and CI for a byte-identical
 // image, moved every time the scheduler wrote a heartbeat, and failed outright
