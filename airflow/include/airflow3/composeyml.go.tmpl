@@ -48,10 +48,16 @@ services:
     environment:
       POSTGRES_USER: {{ .PostgresUser }}
       POSTGRES_PASSWORD: {{ .PostgresPassword }}
-
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
   db-migration:
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     image: {{ .AirflowImage }}
     command:
       - airflow
