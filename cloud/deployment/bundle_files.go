@@ -1062,16 +1062,42 @@ func unpackBundleDirectory(archive io.Reader, localDir string, keep func(relPath
 	}
 	defer root.Close()
 
+	// Each file written, by its path in lower case, to catch two that a case-insensitive file system would make one.
+	written := map[string]string{}
+	files := 0
+	err = walkBundleArchive(archive, func(relPath string, content io.Reader) error {
+		if keep != nil && !keep(relPath) {
+			return nil
+		}
+		name := filepath.FromSlash(relPath)
+		lower := strings.ToLower(relPath)
+		earlier, found := written[lower]
+		if found && sameLocalFile(root, filepath.FromSlash(earlier), name) {
+			return fmt.Errorf("%s and %s in the bundle are one file in %s, whose file system ignores case", earlier, relPath, localDir)
+		}
+		if err := root.MkdirAll(filepath.Dir(name), os.ModePerm); err != nil {
+			return err
+		}
+		if err := writeLocalFile(root, name, content); err != nil {
+			return err
+		}
+		written[lower] = relPath
+		files++
+		return nil
+	})
+	return files, err
+}
+
+// walkBundleArchive visits each regular file and checks the gzip trailer even
+// when the caller skips some or all of the file contents.
+func walkBundleArchive(archive io.Reader, visit func(string, io.Reader) error) error {
 	gzipReader, err := gzip.NewReader(archive)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to read the bundle directory")
+		return errors.Wrap(err, "failed to read the bundle directory")
 	}
 	defer gzipReader.Close()
 
 	tarReader := tar.NewReader(gzipReader)
-	// Each file written, by its path in lower case, to catch two that a case-insensitive file system would make one.
-	written := map[string]string{}
-	files := 0
 	for {
 		header, err := tarReader.Next()
 		if errors.Is(err, io.EOF) {
@@ -1080,33 +1106,17 @@ func unpackBundleDirectory(archive io.Reader, localDir string, keep func(relPath
 			if err == nil && padding > maxArchivePaddingBytes {
 				err = fmt.Errorf("it holds more than %d bytes past the end of its tar", maxArchivePaddingBytes)
 			}
-			if err != nil {
-				return files, errors.Wrap(err, "failed to read the bundle directory")
-			}
-			return files, nil
+			return errors.Wrap(err, "failed to read the bundle directory")
 		}
 		if err != nil {
-			return files, errors.Wrap(err, "failed to read the bundle directory")
+			return errors.Wrap(err, "failed to read the bundle directory")
 		}
-		if header.Typeflag != tar.TypeReg || (keep != nil && !keep(header.Name)) {
+		if header.Typeflag != tar.TypeReg {
 			continue
 		}
-		name := filepath.FromSlash(header.Name)
-		lower := strings.ToLower(header.Name)
-		earlier, found := written[lower]
-		if found && sameLocalFile(root, filepath.FromSlash(earlier), name) {
-			return files, fmt.Errorf("%s and %s in the bundle are one file in %s, whose file system ignores case", earlier, header.Name, localDir)
+		if err := visit(header.Name, tarReader); err != nil {
+			return err
 		}
-		err = root.MkdirAll(filepath.Dir(name), os.ModePerm)
-		if err != nil {
-			return files, err
-		}
-		err = writeLocalFile(root, name, tarReader)
-		if err != nil {
-			return files, err
-		}
-		written[lower] = header.Name
-		files++
 	}
 }
 

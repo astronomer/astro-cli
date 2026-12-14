@@ -1,7 +1,9 @@
 package deployment
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	httpContext "context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/stretchr/testify/mock"
 
@@ -244,6 +247,56 @@ func (s *Suite) TestSyncBundleFilesFromBundle() {
 		err := SyncBundleFiles(httpContext.Background(), "my-files:dags", toDir, &BundleSyncOptions{Force: true}, ws, testBundleDeploymentID, out, mockV1Client, mockV1Alpha1Client, mockStreamClient)
 		s.EqualError(err, "internal error")
 		s.FileExists(filepath.Join(toDir, "gone", "extra.py"))
+	})
+
+	s.Run("keeps local files unchanged when the archive is incomplete", func() {
+		before := map[string]string{"same.py": "original", "blocked.py": "keep", "extra.py": "extra"}
+		remote := map[string]string{"same.py": "updated", "blocked.py/dag.py": strings.Repeat("partial", 8192)}
+
+		// Write the update first and leave the second entry uncompressed so the
+		// midpoint of the archive falls inside its contents.
+		var archive bytes.Buffer
+		gzipWriter, err := gzip.NewWriterLevel(&archive, gzip.NoCompression)
+		s.Require().NoError(err)
+		tarWriter := tar.NewWriter(gzipWriter)
+		for _, name := range []string{"same.py", "blocked.py/dag.py"} {
+			s.Require().NoError(tarWriter.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(remote[name]))}))
+			_, err = io.WriteString(tarWriter, remote[name])
+			s.Require().NoError(err)
+		}
+		s.Require().NoError(tarWriter.Close())
+		s.Require().NoError(gzipWriter.Close())
+
+		for _, tc := range []struct {
+			name    string
+			body    []byte
+			missing string
+		}{
+			{name: "mid-entry", body: archive.Bytes()[:archive.Len()/2]},
+			{name: "missing-gzip-trailer", body: archive.Bytes()[:archive.Len()-8]},
+			{name: "missing-file", body: bundleDirectoryArchive(s, map[string]string{"same.py": "updated"}), missing: "blocked.py/dag.py"},
+		} {
+			s.Run(tc.name, func() {
+				toDir := s.T().TempDir()
+				writeLocalFiles(s, toDir, before)
+				mockV1Alpha1Client := s.mockBundleLookup()
+				mockSyncListing(mockV1Alpha1Client, "", remote)
+				mockStreamClient := s.streamClient()
+				mockStreamClient.On("ReadBundleDirectory", mock.Anything, mock.Anything, mock.Anything, "bundle-1", mock.Anything).Return(streamedResponse(http.StatusOK, tc.body), nil).Once()
+
+				err := SyncBundleFiles(httpContext.Background(), "my-files:dags", toDir, &BundleSyncOptions{Force: true}, ws, testBundleDeploymentID, io.Discard, mockV1Client, mockV1Alpha1Client, mockStreamClient)
+				if tc.missing != "" {
+					s.ErrorContains(err, "downloaded bundle is missing "+tc.missing)
+				} else {
+					s.ErrorIs(err, io.ErrUnexpectedEOF)
+				}
+				for name, want := range before {
+					content, readErr := os.ReadFile(filepath.Join(toDir, name))
+					s.NoError(readErr, name)
+					s.Equal(want, string(content), name)
+				}
+			})
+		}
 	})
 
 	s.Run("fails, deleting nothing, for a bundle path that holds no files", func() {
