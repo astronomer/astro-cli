@@ -100,9 +100,16 @@ func TestUploadBundleSlimManifest(t *testing.T) {
 	}
 }
 
-func TestUploadBundleSkipsPreDeployByDefault(t *testing.T) {
+// TestCosmosBoostPreDeployDefaultsToTrue pins the default flip: with nothing
+// set, the pre-deploy step is on.
+func TestCosmosBoostPreDeployDefaultsToTrue(t *testing.T) {
 	setupCosmosBoostEnv(t)
-	// cosmos_boost.pre_deploy defaults to false, so nothing may be produced.
+	assert.True(t, config.CFG.CosmosBoostPreDeploy.GetBool())
+}
+
+func TestUploadBundleSkipsPreDeployWhenDisabled(t *testing.T) {
+	setupCosmosBoostEnv(t)
+	require.NoError(t, config.CFG.CosmosBoostPreDeploy.SetHomeString("false"))
 
 	bundleDir := writeDbtBundle(t)
 
@@ -114,7 +121,7 @@ func TestUploadBundleSkipsPreDeployByDefault(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NoFileExists(t, filepath.Join(bundleDir, cosmosBoostArtifact),
-		"opt-in gate is off by default; nothing may be written")
+		"gate is disabled; nothing may be written")
 }
 
 // TestDeployBundleDbtPathRunsPreDeployWhenEnabled drives the full
@@ -174,7 +181,7 @@ func TestBuildImageRunsPreDeployOnBuildContextWhenEnabled(t *testing.T) {
 }
 
 // TestUploadBundleFailsWhenStaleArtifactUnremovable pins the safety property
-// of ENABLED deploys: a deploy that cannot guarantee the payload is free of
+// of deploys that run the step: a deploy that cannot guarantee the payload is free of
 // stale artifacts must fail rather than ship one, because consumers cannot
 // tell fresh from stale.
 func TestUploadBundleFailsWhenStaleArtifactUnremovable(t *testing.T) {
@@ -203,10 +210,11 @@ func TestUploadBundleFailsWhenStaleArtifactUnremovable(t *testing.T) {
 
 // TestUploadBundleIsANoOpWhenDisabled pins the opt-out contract (review ask on
 // astronomer/astro-cli#2236): with the gate off the deploy neither walks nor
-// mutates the tree - even an artifact left by an earlier enabled deploy stays
+// mutates the tree - even an artifact left by an earlier deploy that ran the step stays
 // in place, and removing it is `astro dbt cleanup`'s job.
 func TestUploadBundleIsANoOpWhenDisabled(t *testing.T) {
 	setupCosmosBoostEnv(t)
+	require.NoError(t, config.CFG.CosmosBoostPreDeploy.SetHomeString("false"))
 
 	bundleDir := writeDbtBundle(t)
 	leftover := filepath.Join(bundleDir, cosmosBoostArtifact)
@@ -256,7 +264,7 @@ func TestBuildImageFailsWhenStaleArtifactUnremovable(t *testing.T) {
 	mockImageHandler.AssertExpectations(t)
 }
 
-// TestUploadBundleFailsOnForeignSidecar: an enabled deploy must not ship a
+// TestUploadBundleFailsOnForeignSidecar: a deploy running the step must not ship a
 // sidecar from an unrecognized producer - cleanup will not delete it, the
 // plugin would consume it, so the deploy stops and asks for manual removal.
 func TestUploadBundleFailsOnForeignSidecar(t *testing.T) {
