@@ -16,7 +16,7 @@ var (
 	ErrInvalidDAGDeploymentType = errors.New("please specify the correct Dag deployment type, one of the following: image, volume, git_sync(if enabled in platform config), dag_deploy(if enabled in platform config)")
 	errNFSLocationNotFound      = errors.New("please specify the nfs location via --nfs-location flag")
 	errGitRepoNotFound          = errors.New("please specify a valid git repository URL via --git-repository-url")
-	errInvalidExecutorType      = errors.New("please specify correct executor, one of: local, celery, kubernetes, k8s")
+	errInvalidExecutorType      = errors.New("please specify correct executor, one of: local, celery, kubernetes, k8s, astro")
 	errNoWorkspaceFound         = errors.New("no valid workspace source found")
 	errInvalidDeploymentMode    = errors.New("please specify a valid deployment mode, one of: helm, operator")
 )
@@ -119,6 +119,8 @@ func validateExecutorArg(executor string) (string, error) {
 		executorType = houston.CeleryExecutorType
 	case kubernetesExecutorArg, k8sExecutorArg:
 		executorType = houston.KubernetesExecutorType
+	case astroExecutorArg:
+		executorType = houston.AstroExecutorType
 	default:
 		return executorType, errInvalidExecutorType
 	}
