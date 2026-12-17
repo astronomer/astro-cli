@@ -17,6 +17,7 @@
       "scheduler_size": "x",
       "is_high_availability": true,
       "is_development_mode": true,
+      "is_delete_protected": true,
       "executor": "x",
       "scheduler_au": -1,
       "scheduler_count": -1,

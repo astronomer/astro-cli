@@ -69,6 +69,7 @@ var (
 	schedulerSize              string
 	highAvailability           string
 	developmentMode            string
+	deleteProtection           string
 	cicdEnforcement            string
 	defaultTaskPodMemory       string
 	resourceQuotaCPU           string
@@ -525,6 +526,7 @@ func newDeploymentCreateCmd(out io.Writer) *cobra.Command {
 		cmd.Flags().StringVar(&schedulerSize, "scheduler-size", "", "The size of scheduler for the Deployment. Possible values can be small, medium, large, extra_large")
 		cmd.Flags().StringVar(&highAvailability, "high-availability", "disable", "Enables High Availability for the Deployment")
 		cmd.Flags().StringVar(&developmentMode, "development-mode", "disable", "Set to 'enable' to enable development-only features such as hibernation. When enabled, the Deployment will not have guaranteed uptime SLAs")
+		cmd.Flags().StringVar(&deleteProtection, "delete-protection", "", "Whether the Deployment is protected from deletion until protection is disabled: enable or disable")
 		cmd.Flags().BoolVar(&flagRemoteExecutionEnabled, "remote-execution-enabled", false, "Enables Remote Execution for the Deployment")
 		cmd.Flags().StringVar(&flagAllowedIPAddressRanges, "allowed-ip-address-ranges", "", "A comma-separated list of allowed IP address ranges for the Deployment. By default, there's no IP restriction. Example: 203.0.113.0/24,198.51.100.42/32")
 		cmd.Flags().StringVar(&flagTaskLogBucket, "task-log-bucket", "", "The bucket to use for storing task logs. Example: s3://my-bucket/airflow-logs")
@@ -572,6 +574,7 @@ func newDeploymentUpdateCmd(out io.Writer) *cobra.Command {
 		cmd.Flags().StringVar(&resourceQuotaCPU, "resource-quota-cpu", "", "The Resource Quota CPU to use for the Deployment. Example value: 10")
 		cmd.Flags().StringVar(&resourceQuotaMemory, "resource-quota-memory", "", "The Resource Quota Memory to use for the Deployment. Example value: 20Gi")
 		cmd.Flags().StringVar(&developmentMode, "development-mode", "", "Whether the Deployment is for development only. If 'disable', the Deployment can be considered production for the purposes of support case priority, but development-only features such as hibernation will not be available. You can't update this value to 'enable' for existing non-development Deployments")
+		cmd.Flags().StringVar(&deleteProtection, "delete-protection", "", "Whether the Deployment is protected from deletion until protection is disabled: enable or disable")
 		cmd.Flags().StringVar(&flagAllowedIPAddressRanges, "allowed-ip-address-ranges", "", "A comma-separated list of allowed IP address ranges for the Deployment. By default, there's no IP restriction. Example: 203.0.113.0/24,198.51.100.42/32")
 		cmd.Flags().StringVar(&flagTaskLogBucket, "task-log-bucket", "", "The bucket to use for storing task logs. Example: s3://my-bucket/airflow-logs")
 		cmd.Flags().StringVar(&flagTaskLogURLPattern, "task-log-url-pattern", "", "The URL pattern to use for accessing task logs. Example: dag_id={{ ti.dag_id }}/run_id={{ ti.run_id }}/task_id={{ ti.task_id }}/{% if ti.map_index >= 0 %}map_index={{ ti.map_index }}/{% endif %}attempt={{ try_number|default(ti.try_number) }}/{{ ti.id }}.log")
@@ -859,6 +862,9 @@ func deploymentCreate(cmd *cobra.Command, _ []string, out io.Writer) error { //n
 	if developmentMode != "" && !(developmentMode == enable || developmentMode == disable) {
 		return errors.New("invalid --development-mode value")
 	}
+	if deleteProtection != "" && !(deleteProtection == enable || deleteProtection == disable) {
+		return errors.New("invalid --delete-protection value")
+	}
 	if organization.IsOrgHosted() && !(deploymentType == standard || deploymentType == dedicated || deploymentType == hostedStandard || deploymentType == hostedShared || deploymentType == hostedDedicated) {
 		return errors.New("invalid --type value")
 	}
@@ -919,7 +925,7 @@ func deploymentCreate(cmd *cobra.Command, _ []string, out io.Writer) error { //n
 			return fmt.Errorf("%s is %w", cloudProvider, errInvalidCloudProvider)
 		}
 	}
-	d, err := deployment.Create(cmd.Context(), label, workspaceID, description, clusterID, runtimeVersion, dagDeploy, executor, cloudProvider, region, schedulerSize, highAvailability, developmentMode, cicdEnforcement, defaultTaskPodCPU, defaultTaskPodMemory, resourceQuotaCPU, resourceQuotaMemory, workloadIdentity, coreDeploymentType, schedulerAU, schedulerReplicas, flagRemoteExecutionEnabled, allowedIPAddressRanges, taskLogBucket, taskLogURLPattern, astroV1Client, waitForStatus, waitTimeForDeployment, cmd.ErrOrStderr())
+	d, err := deployment.Create(cmd.Context(), label, workspaceID, description, clusterID, runtimeVersion, dagDeploy, executor, cloudProvider, region, schedulerSize, highAvailability, developmentMode, deleteProtection, cicdEnforcement, defaultTaskPodCPU, defaultTaskPodMemory, resourceQuotaCPU, resourceQuotaMemory, workloadIdentity, coreDeploymentType, schedulerAU, schedulerReplicas, flagRemoteExecutionEnabled, allowedIPAddressRanges, taskLogBucket, taskLogURLPattern, astroV1Client, waitForStatus, waitTimeForDeployment, cmd.ErrOrStderr())
 	if d.Id == "" {
 		return err
 	}
@@ -962,6 +968,9 @@ func deploymentUpdate(cmd *cobra.Command, args []string, out io.Writer) error {
 	if developmentMode != "" && !(developmentMode == enable || developmentMode == disable) {
 		return errors.New("invalid --development-mode value")
 	}
+	if deleteProtection != "" && !(deleteProtection == enable || deleteProtection == disable) {
+		return errors.New("invalid --delete-protection value")
+	}
 	if cicdEnforcement != "" && !(cicdEnforcement == enable || cicdEnforcement == disable) {
 		return errors.New("invalid --cicd-enforcement value")
 	}
@@ -980,7 +989,7 @@ func deploymentUpdate(cmd *cobra.Command, args []string, out io.Writer) error {
 		deploymentID = args[0]
 	}
 
-	res, err := deployment.Update(deploymentID, label, ws, description, deploymentName, dagDeploy, executor, schedulerSize, highAvailability, developmentMode, cicdEnforcement, defaultTaskPodCPU, defaultTaskPodMemory, resourceQuotaCPU, resourceQuotaMemory, workloadIdentity, updateSchedulerAU, updateSchedulerReplicas, []astrov1.WorkerQueueRequest{}, []astrov1.HybridWorkerQueueRequest{}, []astrov1.DeploymentEnvironmentVariableRequest{}, allowedIPAddressRanges, taskLogBucket, taskLogURLPattern, forceUpdate, client, cmd.ErrOrStderr())
+	res, err := deployment.Update(deploymentID, label, ws, description, deploymentName, dagDeploy, executor, schedulerSize, highAvailability, developmentMode, deleteProtection, cicdEnforcement, defaultTaskPodCPU, defaultTaskPodMemory, resourceQuotaCPU, resourceQuotaMemory, workloadIdentity, updateSchedulerAU, updateSchedulerReplicas, []astrov1.WorkerQueueRequest{}, []astrov1.HybridWorkerQueueRequest{}, []astrov1.DeploymentEnvironmentVariableRequest{}, allowedIPAddressRanges, taskLogBucket, taskLogURLPattern, forceUpdate, client, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,7 @@ deployment:
         scheduler_size: SMALL
         is_high_availability: false
         is_development_mode: true
+        is_delete_protected: false
         executor: ASTRO
         scheduler_count: 1
         workspace_name: golden-workspace

@@ -962,6 +962,7 @@ func TestFormatPrintableDeployment(t *testing.T) {
         scheduler_size: SMALL
         is_high_availability: false
         is_development_mode: true
+        is_delete_protected: false
         executor: CELERY
         scheduler_au: 5
         scheduler_count: 3
