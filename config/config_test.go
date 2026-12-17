@@ -325,3 +325,18 @@ func (s *Suite) TestDeleteNested() {
 	deleteNested(settings, "page_size.nested")
 	s.Equal(map[string]any{"page_size": "20"}, settings)
 }
+
+func (s *Suite) TestGetHomeBoolIgnoresProjectConfig() {
+	prevHome, prevProject := viperHome, viperProject
+	s.T().Cleanup(func() { viperHome, viperProject = prevHome, prevProject })
+	initTestConfig()
+	viperProject = viper.New()
+	viperProject.SetConfigFile(filepath.Join(s.T().TempDir(), ConfigFileNameWithExt))
+	viperProject.Set(CFG.HoustonSkipVerifyTLS.Path, true)
+
+	s.True(CFG.HoustonSkipVerifyTLS.GetBool())
+	s.False(CFG.HoustonSkipVerifyTLS.GetHomeBool())
+
+	s.Require().NoError(CFG.HoustonSkipVerifyTLS.SetHomeString("true"))
+	s.True(CFG.HoustonSkipVerifyTLS.GetHomeBool())
+}

@@ -124,6 +124,15 @@ func (c cfg) GetBool() bool {
 	return b
 }
 
+// GetHomeBool will return the config from the home file only, ignoring the project file
+func (c cfg) GetHomeBool() bool {
+	if viperHome.IsSet(c.Path) {
+		return viperHome.GetBool(c.Path)
+	}
+	b, _ := strconv.ParseBool(c.Default)
+	return b
+}
+
 // GetInt will return the integer value of requested config, check working dir and fallback to home
 func (c cfg) GetInt() int {
 	if configExists(viperProject) && viperProject.IsSet(c.Path) {
