@@ -231,11 +231,11 @@ func (s *Suite) TestSyncBundleFilesWatch() {
 		s.NoError(receive(s, done))
 	})
 
-	s.Run("syncs a file that keeps changing once the longest delay passes", func() {
+	s.Run("syncs files that keep changing once the longest delay passes", func() {
 		fromDir := s.T().TempDir()
-		writeLocalFiles(s, fromDir, map[string]string{"log.txt": "0"})
+		writeLocalFiles(s, fromDir, map[string]string{"log-0.txt": "0"})
 		mockV1Alpha1Client := s.mockBundleLookup()
-		mockSyncListing(mockV1Alpha1Client, "", map[string]string{"log.txt": "0"})
+		mockSyncListing(mockV1Alpha1Client, "", map[string]string{"log-0.txt": "0"})
 		writes := make(chan map[string]string, 1)
 		mockStreamClient := s.streamClient()
 		mockSyncWrite(s, mockStreamClient, "v1", "v2", writes)
@@ -243,21 +243,23 @@ func (s *Suite) TestSyncBundleFilesWatch() {
 		out, done, stop := startWatch(s, fromDir, mockV1Alpha1Client, mockStreamClient)
 		receive(s, out.watching)
 		// Each change comes well inside the quiet period, so only the longest delay lets a sync run.
+		// Each one adds a new file rather than replacing one: on Windows, replacing a file the sync
+		// has open fails on one side or the other.
 		ticker := time.NewTicker(50 * time.Millisecond)
 		defer ticker.Stop()
 		timeout := time.After(5 * time.Second)
 		for i := 1; ; i++ {
 			select {
 			case files := <-writes:
-				s.Contains(files, "log.txt")
+				s.Contains(files, "log-1.txt")
 				stop()
 				s.NoError(receive(s, done))
 				mockV1Alpha1Client.AssertExpectations(s.T())
 				return
 			case <-ticker.C:
-				replaceLocalFiles(s, fromDir, map[string]string{"log.txt": strconv.Itoa(i)})
+				replaceLocalFiles(s, fromDir, map[string]string{"log-" + strconv.Itoa(i) + ".txt": strconv.Itoa(i)})
 			case <-timeout:
-				s.FailNow("timed out waiting for a sync while the file kept changing")
+				s.FailNow("timed out waiting for a sync while files kept changing")
 			}
 		}
 	})
