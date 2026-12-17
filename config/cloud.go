@@ -2,6 +2,7 @@ package config
 
 import (
 	"io"
+	"strings"
 
 	"github.com/astronomer/astro-cli/pkg/domainutil"
 	"github.com/astronomer/astro-cli/pkg/printutil"
@@ -55,5 +56,14 @@ func (c *Context) GetPublicRESTAPIURL(version string) string {
 		return CFG.LocalCore.GetString() + "/" + version
 	}
 
-	return domainutil.GetURLToEndpoint(CFG.CloudAPIProtocol.GetString(), domainutil.FormatDomain(c.Domain), version)
+	return domainutil.GetURLToEndpoint(apiProtocol(), domainutil.FormatDomain(c.Domain), version)
+}
+
+// apiProtocol is the global cloud.api.protocol when it says http, https otherwise: it is
+// spliced in front of "://" and the host, so it must be a bare scheme.
+func apiProtocol() string {
+	if strings.EqualFold(strings.TrimSpace(CFG.CloudAPIProtocol.GetHomeOnlyString()), "http") {
+		return "http"
+	}
+	return "https"
 }

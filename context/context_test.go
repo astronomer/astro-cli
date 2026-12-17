@@ -158,7 +158,6 @@ func (s *Suite) TestIsCloudDomain() {
 		"pr12345.astronomer-dev.io",
 		"pr123456.astronomer-dev.io",
 		"localhost",
-		"localhost123",
 	}
 	s.Run("returns true for valid domains", func() {
 		testUtil.InitTestConfig(testUtil.CloudPlatform)
@@ -178,6 +177,12 @@ func (s *Suite) TestIsCloudDomain() {
 		for _, domain := range NotCloudList {
 			actual := IsCloudDomain(domain)
 			s.False(actual, domain)
+		}
+	})
+	s.Run("returns false for hosts that only contain localhost", func() {
+		testUtil.InitTestConfig(testUtil.CloudPlatform)
+		for _, domain := range []string{"localhost123", "localhost.example.com", "my-localhost.io", "localhost.me"} {
+			s.False(IsCloudDomain(domain), domain)
 		}
 	})
 }
