@@ -41,6 +41,8 @@ var (
 	errAirflowNotAnswering       = errors.New("timed out waiting for the Deployment's Airflow API to answer, though Astro reports the Deployment healthy")
 	errInvalidResourceRequest    = errors.New("invalid resource request")
 	errNotADevelopmentDeployment = errors.New("the Deployment specified is not a development Deployment")
+	errDeleteProtectionHybrid    = errors.New("delete protection is not available for Hybrid Deployments")
+	errDeleteProtected           = errors.New("cannot delete the Deployment: delete protection is enabled")
 	errInvalidTokenName          = errors.New("a name is required for the Deployment token")
 
 	// Monkey patched to write unit tests
@@ -365,7 +367,7 @@ func Logs(deploymentID, ws, deploymentName, keyword string, logServer, logSchedu
 }
 
 // TODO (https://github.com/astronomer/astro-cli/issues/1709): move these input arguments to a struct, and drop the nolint
-func Create(ctx context.Context, name, workspaceID, description, clusterID, runtimeVersion, dagDeploy, executor, cloudProvider, region, schedulerSize, highAvailability, developmentMode, cicdEnforcement, defaultTaskPodCpu, defaultTaskPodMemory, resourceQuotaCpu, resourceQuotaMemory, workloadIdentity string, deploymentType astrov1.DeploymentType, schedulerAU, schedulerReplicas int, remoteExecutionEnabled bool, allowedIpAddressRanges *[]string, taskLogBucket *string, taskLogURLPattern *string, astroV1Client astrov1.APIClient, waitForStatus bool, waitTimeForDeployment time.Duration, progress io.Writer) (astrov1.Deployment, error) { //nolint:gocognit,gocyclo,gocritic,staticcheck // v1 complexity, refactor tracked separately
+func Create(ctx context.Context, name, workspaceID, description, clusterID, runtimeVersion, dagDeploy, executor, cloudProvider, region, schedulerSize, highAvailability, developmentMode, deleteProtection, cicdEnforcement, defaultTaskPodCpu, defaultTaskPodMemory, resourceQuotaCpu, resourceQuotaMemory, workloadIdentity string, deploymentType astrov1.DeploymentType, schedulerAU, schedulerReplicas int, remoteExecutionEnabled bool, allowedIpAddressRanges *[]string, taskLogBucket *string, taskLogURLPattern *string, astroV1Client astrov1.APIClient, waitForStatus bool, waitTimeForDeployment time.Duration, progress io.Writer) (astrov1.Deployment, error) { //nolint:gocognit,gocyclo,gocritic,staticcheck // v1 complexity, refactor tracked separately
 	var organizationID string
 	var currentWorkspace astrov1.Workspace
 
@@ -449,6 +451,10 @@ func Create(ctx context.Context, name, workspaceID, description, clusterID, runt
 	} else {
 		dagDeployEnabled = false
 	}
+	isDeleteProtected, err := deleteProtectionRequest(deleteProtection, deploymentType)
+	if err != nil {
+		return astrov1.Deployment{}, err
+	}
 	createDeploymentRequest := astrov1.CreateDeploymentRequest{}
 	if IsDeploymentStandard(deploymentType) || IsDeploymentDedicated(deploymentType) {
 		var highAvailabilityValue bool
@@ -513,6 +519,7 @@ func Create(ctx context.Context, name, workspaceID, description, clusterID, runt
 				IsDagDeployEnabled:   &dagDeployEnabled,
 				IsHighAvailability:   &highAvailabilityValue,
 				IsDevelopmentMode:    &developmentModeValue,
+				IsDeleteProtected:    isDeleteProtected,
 				WorkspaceId:          workspaceID,
 				Type:                 new(astrov1.CreateStandardDeploymentRequestTypeSTANDARD),
 				DefaultTaskPodCpu:    defaultTaskPodCPUPtr,
@@ -561,6 +568,7 @@ func Create(ctx context.Context, name, workspaceID, description, clusterID, runt
 				IsDagDeployEnabled:   &dagDeployEnabled,
 				IsHighAvailability:   &highAvailabilityValue,
 				IsDevelopmentMode:    &developmentModeValue,
+				IsDeleteProtected:    isDeleteProtected,
 				ClusterId:            &clusterID,
 				WorkspaceId:          workspaceID,
 				Type:                 new(astrov1.CreateDedicatedDeploymentRequestTypeDEDICATED),
@@ -967,10 +975,14 @@ var airflowAnswering = func(parent context.Context, d astrov1.Deployment, token 
 }
 
 // TODO (https://github.com/astronomer/astro-cli/issues/1709): move these input arguments to a struct, and drop the nolint
-func Update(deploymentID, name, ws, description, deploymentName, dagDeploy, executor, schedulerSize, highAvailability, developmentMode, cicdEnforcement, defaultTaskPodCpu, defaultTaskPodMemory, resourceQuotaCpu, resourceQuotaMemory, workloadIdentity string, schedulerAU, schedulerReplicas int, wQueueList []astrov1.WorkerQueueRequest, hybridQueueList []astrov1.HybridWorkerQueueRequest, newEnvironmentVariables []astrov1.DeploymentEnvironmentVariableRequest, allowedIpAddressRanges *[]string, taskLogBucket *string, taskLogUrlPattern *string, force bool, astroV1Client astrov1.APIClient, notes io.Writer) (UpdateResult, error) { //nolint:gocognit,gocyclo,gocritic,staticcheck // v1 complexity, refactor tracked separately
+func Update(deploymentID, name, ws, description, deploymentName, dagDeploy, executor, schedulerSize, highAvailability, developmentMode, deleteProtection, cicdEnforcement, defaultTaskPodCpu, defaultTaskPodMemory, resourceQuotaCpu, resourceQuotaMemory, workloadIdentity string, schedulerAU, schedulerReplicas int, wQueueList []astrov1.WorkerQueueRequest, hybridQueueList []astrov1.HybridWorkerQueueRequest, newEnvironmentVariables []astrov1.DeploymentEnvironmentVariableRequest, allowedIpAddressRanges *[]string, taskLogBucket *string, taskLogUrlPattern *string, force bool, astroV1Client astrov1.APIClient, notes io.Writer) (UpdateResult, error) { //nolint:gocognit,gocyclo,gocritic,staticcheck // v1 complexity, refactor tracked separately
 	var confirmWithUser bool
 	// get deployment
 	currentDeployment, err := GetDeployment(ws, deploymentID, deploymentName, ToChange, nil, astroV1Client)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	isDeleteProtected, err := deleteProtectionRequest(deleteProtection, *currentDeployment.Type)
 	if err != nil {
 		return UpdateResult{}, err
 	}
@@ -1192,6 +1204,7 @@ func Update(deploymentID, name, ws, description, deploymentName, dagDeploy, exec
 				IsDagDeployEnabled:   dagDeployEnabled,
 				IsHighAvailability:   highAvailabilityValue,
 				IsDevelopmentMode:    &developmentModeValue,
+				IsDeleteProtected:    isDeleteProtected,
 				WorkspaceId:          currentDeployment.WorkspaceId,
 				Type:                 astrov1.UpdateStandardDeploymentRequestTypeSTANDARD,
 				ResourceQuotaCpu:     resourceQuotaCPUPtr,
@@ -1260,6 +1273,7 @@ func Update(deploymentID, name, ws, description, deploymentName, dagDeploy, exec
 				IsDagDeployEnabled:   dagDeployEnabled,
 				IsHighAvailability:   highAvailabilityValue,
 				IsDevelopmentMode:    &developmentModeValue,
+				IsDeleteProtected:    isDeleteProtected,
 				WorkspaceId:          currentDeployment.WorkspaceId,
 				Type:                 astrov1.UpdateDedicatedDeploymentRequestTypeDEDICATED,
 				DefaultTaskPodCpu:    defaultTaskPodCPUPtr,
@@ -1605,6 +1619,10 @@ func Delete(deploymentID, ws, deploymentName string, forceDelete bool, astroV1Cl
 		return nil, err
 	}
 
+	if currentDeployment.IsDeleteProtected {
+		return nil, fmt.Errorf("%w: run astro deployment update %s --delete-protection disable, then delete it", errDeleteProtected, currentDeployment.Id)
+	}
+
 	// A delete cannot be undone, so the confirmation is the Deployment's
 	// name typed out, not a y that a habit or a pipe can supply.
 	// The name is shown as it is, unescaped, so what is shown is what to type.
@@ -1743,6 +1761,24 @@ func IsDeploymentStandard(deploymentType astrov1.DeploymentType) bool {
 
 func IsDeploymentDedicated(deploymentType astrov1.DeploymentType) bool {
 	return deploymentType == astrov1.DeploymentTypeDEDICATED
+}
+
+// deleteProtectionRequest turns --delete-protection into the request field. nil
+// leaves the Deployment's stored value as it is.
+func deleteProtectionRequest(deleteProtection string, deploymentType astrov1.DeploymentType) (*bool, error) {
+	switch deleteProtection {
+	case "":
+		return nil, nil
+	case disable:
+		return new(false), nil
+	case enable:
+		if isDeploymentHybrid(deploymentType) {
+			return nil, errDeleteProtectionHybrid
+		}
+		return new(true), nil
+	default:
+		return nil, errors.New("invalid --delete-protection value")
+	}
 }
 
 func isDeploymentHybrid(deploymentType astrov1.DeploymentType) bool {

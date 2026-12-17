@@ -3622,6 +3622,9 @@ type CreateDedicatedDeploymentRequest struct {
 	// IsDagDeployEnabled Whether the Deployment has DAG deploys enabled.
 	IsDagDeployEnabled *bool `json:"isDagDeployEnabled,omitempty"`
 
+	// IsDeleteProtected If `true`, the Deployment cannot be deleted until delete protection is disabled. Not available for Hybrid Deployments. Requires the permission to delete Deployments in the Workspace.
+	IsDeleteProtected *bool `json:"isDeleteProtected,omitempty"`
+
 	// IsDevelopmentMode If true, deployment will be able to use development-only features, such as hibernation, but will not have guaranteed uptime SLAs
 	IsDevelopmentMode *bool `json:"isDevelopmentMode,omitempty"`
 
@@ -4138,6 +4141,9 @@ type CreateStandardDeploymentRequest struct {
 	// IsDagDeployEnabled Whether the Deployment has DAG deploys enabled.
 	IsDagDeployEnabled *bool `json:"isDagDeployEnabled,omitempty"`
 
+	// IsDeleteProtected If `true`, the Deployment cannot be deleted until delete protection is disabled. Not available for Hybrid Deployments. Requires the permission to delete Deployments in the Workspace.
+	IsDeleteProtected *bool `json:"isDeleteProtected,omitempty"`
+
 	// IsDevelopmentMode If true, deployment will be able to use development-only features, such as hibernation, but will not have guaranteed uptime SLAs
 	IsDevelopmentMode *bool `json:"isDevelopmentMode,omitempty"`
 
@@ -4466,6 +4472,9 @@ type Deployment struct {
 
 	// IsDagDeployEnabled Whether the Deployment has DAG deploys enabled.
 	IsDagDeployEnabled bool `json:"isDagDeployEnabled"`
+
+	// IsDeleteProtected Whether the Deployment has delete protection enabled. If `true`, the Deployment cannot be deleted until delete protection is disabled. Always `false` for Hybrid Deployments.
+	IsDeleteProtected bool `json:"isDeleteProtected"`
 
 	// IsDevelopmentMode If true, deployment will be able to use development-only features, such as hibernation, but will not have guaranteed uptime SLAs
 	IsDevelopmentMode *bool `json:"isDevelopmentMode,omitempty"`
@@ -5844,6 +5853,9 @@ type UpdateDedicatedDeploymentRequest struct {
 	// IsDagDeployEnabled Whether the Deployment has DAG deploys enabled.
 	IsDagDeployEnabled bool `json:"isDagDeployEnabled"`
 
+	// IsDeleteProtected If `true`, the Deployment cannot be deleted until delete protection is disabled. Omit to leave it unchanged. Requires the permission to delete the Deployment.
+	IsDeleteProtected *bool `json:"isDeleteProtected,omitempty"`
+
 	// IsDevelopmentMode Whether the Deployment is for development only. If `false`, the Deployment can be considered production for the purposes of support case priority, but development-only features such as hibernation will not be available. You can't update this value to `true` for existing non-development Deployments.
 	IsDevelopmentMode *bool `json:"isDevelopmentMode,omitempty"`
 
@@ -6227,6 +6239,9 @@ type UpdateStandardDeploymentRequest struct {
 
 	// IsDagDeployEnabled Whether the Deployment has DAG deploys enabled.
 	IsDagDeployEnabled bool `json:"isDagDeployEnabled"`
+
+	// IsDeleteProtected If `true`, the Deployment cannot be deleted until delete protection is disabled. Omit to leave it unchanged. Requires the permission to delete the Deployment.
+	IsDeleteProtected *bool `json:"isDeleteProtected,omitempty"`
 
 	// IsDevelopmentMode Whether the Deployment is for development only. If `false`, the Deployment can be considered production for the purposes of support case priority, but development-only features such as hibernation will not be available. You can't update this value to `true` for existing non-development Deployments.
 	IsDevelopmentMode *bool `json:"isDevelopmentMode,omitempty"`
@@ -14958,6 +14973,7 @@ type DeleteDeploymentResponse struct {
 	JSON401      *Error
 	JSON403      *Error
 	JSON404      *Error
+	JSON409      *Error
 	JSON500      *Error
 }
 
@@ -18457,6 +18473,13 @@ func ParseDeleteDeploymentResponse(rsp *http.Response) (*DeleteDeploymentRespons
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error

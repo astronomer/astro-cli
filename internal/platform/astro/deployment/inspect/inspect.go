@@ -54,6 +54,7 @@ type deploymentConfig struct {
 	SchedulerSize         string           `mapstructure:"scheduler_size,omitempty" yaml:"scheduler_size,omitempty" json:"scheduler_size,omitempty"`
 	IsHighAvailability    bool             `mapstructure:"is_high_availability" yaml:"is_high_availability" json:"is_high_availability"`
 	IsDevelopmentMode     bool             `mapstructure:"is_development_mode" yaml:"is_development_mode" json:"is_development_mode"`
+	IsDeleteProtected     bool             `mapstructure:"is_delete_protected" yaml:"is_delete_protected" json:"is_delete_protected"`
 	Executor              string           `mapstructure:"executor" yaml:"executor" json:"executor"`
 	SchedulerAU           int              `mapstructure:"scheduler_au,omitempty" yaml:"scheduler_au,omitempty" json:"scheduler_au,omitempty"`
 	SchedulerCount        int              `mapstructure:"scheduler_count" yaml:"scheduler_count" json:"scheduler_count"`
@@ -271,6 +272,7 @@ func getDeploymentConfig(deploymentPointer *astrov1.Deployment, astroV1Client as
 	}
 	if deployment.IsDeploymentStandard(*deploymentObj.Type) || deployment.IsDeploymentDedicated(*deploymentObj.Type) {
 		deploymentMap["scheduler_size"] = *deploymentObj.SchedulerSize
+		deploymentMap["is_delete_protected"] = deploymentObj.IsDeleteProtected
 		if deployment.IsDeploymentStandard(*deploymentObj.Type) || !deployment.IsRemoteExecutionEnabled(&deploymentObj) {
 			deploymentMap["default_task_pod_cpu"] = *deploymentObj.DefaultTaskPodCpu
 			deploymentMap["default_task_pod_memory"] = *deploymentObj.DefaultTaskPodMemory
