@@ -23,6 +23,7 @@ const (
 	CeleryExecutorType     = "CeleryExecutor"
 	LocalExecutorType      = "LocalExecutor"
 	KubernetesExecutorType = "KubernetesExecutor"
+	AstroExecutorType      = "AstroExecutor"
 
 	GitSyncDeploymentType = "git_sync"
 	VolumeDeploymentType  = "volume"
