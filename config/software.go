@@ -95,17 +95,17 @@ func (c *Context) GetSoftwareWebsocketURL() string {
 	)
 }
 
-// wsProtocol is cloud.api.ws_protocol when it says ws, wss otherwise.
+// wsProtocol is the global cloud.api.ws_protocol when it says ws, wss otherwise.
 func wsProtocol() string {
-	if strings.EqualFold(strings.TrimSpace(CFG.CloudWSProtocol.GetString()), "ws") {
+	if strings.EqualFold(strings.TrimSpace(CFG.CloudWSProtocol.GetHomeOnlyString()), "ws") {
 		return "ws"
 	}
 	return "wss"
 }
 
-// apiPort is cloud.api.port when it is a port number, 443 otherwise.
+// apiPort is the global cloud.api.port when it is a port number, 443 otherwise.
 func apiPort() string {
-	if n, err := strconv.Atoi(strings.TrimSpace(CFG.CloudAPIPort.GetString())); err == nil && n >= 1 && n <= 65535 {
+	if n, err := strconv.Atoi(strings.TrimSpace(CFG.CloudAPIPort.GetHomeOnlyString())); err == nil && n >= 1 && n <= 65535 {
 		return strconv.Itoa(n)
 	}
 	return "443"

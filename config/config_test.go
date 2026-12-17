@@ -1,9 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -13,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/astronomer/astro-cli/pkg/fileutil"
+	"github.com/astronomer/astro-cli/pkg/logger"
 )
 
 type Suite struct {
@@ -326,17 +329,26 @@ func (s *Suite) TestDeleteNested() {
 	s.Equal(map[string]any{"page_size": "20"}, settings)
 }
 
-func (s *Suite) TestGetHomeBoolIgnoresProjectConfig() {
+func (s *Suite) TestHomeOnlyConfigsIgnoreProjectConfigAndWarnOnce() {
 	prevHome, prevProject := viperHome, viperProject
 	s.T().Cleanup(func() { viperHome, viperProject = prevHome, prevProject })
 	initTestConfig()
 	viperProject = viper.New()
 	viperProject.SetConfigFile(filepath.Join(s.T().TempDir(), ConfigFileNameWithExt))
 	viperProject.Set(CFG.HoustonSkipVerifyTLS.Path, true)
+	viperProject.Set(CFG.RemoteBaseImageRegistry.Path, "registry.example.com")
+	warnedProjectOnly = sync.Map{}
+	var out bytes.Buffer
+	logger.SetOutput(&out)
+	s.T().Cleanup(func() { logger.SetOutput(os.Stderr) })
 
 	s.True(CFG.HoustonSkipVerifyTLS.GetBool())
-	s.False(CFG.HoustonSkipVerifyTLS.GetHomeBool())
+	s.False(CFG.HoustonSkipVerifyTLS.GetHomeOnlyBool())
+	s.False(CFG.HoustonSkipVerifyTLS.GetHomeOnlyBool())
+	s.Equal("images.astronomer.cloud", CFG.RemoteBaseImageRegistry.GetHomeOnlyString())
+	s.Equal(1, strings.Count(out.String(), "houston.skip_verify_tls is read from the global config only"))
+	s.Equal(1, strings.Count(out.String(), "remote.base_image_registry is read from the global config only"))
 
 	s.Require().NoError(CFG.HoustonSkipVerifyTLS.SetHomeString("true"))
-	s.True(CFG.HoustonSkipVerifyTLS.GetHomeBool())
+	s.True(CFG.HoustonSkipVerifyTLS.GetHomeOnlyBool())
 }

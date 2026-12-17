@@ -59,10 +59,10 @@ func (c *Context) GetPublicRESTAPIURL(version string) string {
 	return domainutil.GetURLToEndpoint(apiProtocol(), domainutil.FormatDomain(c.Domain), version)
 }
 
-// apiProtocol is cloud.api.protocol when it says http, https otherwise: it is
+// apiProtocol is the global cloud.api.protocol when it says http, https otherwise: it is
 // spliced in front of "://" and the host, so it must be a bare scheme.
 func apiProtocol() string {
-	if strings.EqualFold(strings.TrimSpace(CFG.CloudAPIProtocol.GetString()), "http") {
+	if strings.EqualFold(strings.TrimSpace(CFG.CloudAPIProtocol.GetHomeOnlyString()), "http") {
 		return "http"
 	}
 	return "https"

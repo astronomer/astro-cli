@@ -132,8 +132,7 @@ func NewHTTPClient() *httputil.HTTPClient {
 			Timeout: time.Duration(dialTimeout) * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: time.Duration(dialTimeout) * time.Second,
-		// Read from the home config only: a project directory must not turn off certificate checks.
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: config.CFG.HoustonSkipVerifyTLS.GetHomeBool()},
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.CFG.HoustonSkipVerifyTLS.GetHomeOnlyBool()},
 	}
 	return httpClient
 }

@@ -1,6 +1,11 @@
 package config
 
-import "strconv"
+import (
+	"strconv"
+	"sync"
+
+	"github.com/astronomer/astro-cli/pkg/logger"
+)
 
 // ValidatorFunc is a function that validates a configuration value
 type ValidatorFunc func(value string) error
@@ -124,13 +129,31 @@ func (c cfg) GetBool() bool {
 	return b
 }
 
-// GetHomeBool will return the config from the home file only, ignoring the project file
-func (c cfg) GetHomeBool() bool {
+var warnedProjectOnly sync.Map
+
+// GetHomeOnlyString returns GetHomeString, warning once if the project file sets this config
+func (c cfg) GetHomeOnlyString() string {
+	c.warnIfProjectSets()
+	return c.GetHomeString()
+}
+
+// GetHomeOnlyBool returns the config from the home file only, warning once if the project file sets it
+func (c cfg) GetHomeOnlyBool() bool {
+	c.warnIfProjectSets()
 	if viperHome.IsSet(c.Path) {
 		return viperHome.GetBool(c.Path)
 	}
 	b, _ := strconv.ParseBool(c.Default)
 	return b
+}
+
+func (c cfg) warnIfProjectSets() {
+	if !configExists(viperProject) || !viperProject.IsSet(c.Path) {
+		return
+	}
+	if _, warned := warnedProjectOnly.LoadOrStore(c.Path, true); !warned {
+		logger.Warnf("%s is read from the global config only; the value in this project's config is ignored. Set it with: astro config set -g %s <value>", c.Path, c.Path)
+	}
 }
 
 // GetInt will return the integer value of requested config, check working dir and fallback to home
