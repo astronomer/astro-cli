@@ -1155,7 +1155,7 @@ func DeployClientImage(deployInput InputClientDeploy, astroV1Client astrov1.APIC
 			if err != nil {
 				fmt.Println("WARNING: Failed to read Dockerfile.client, so will assume the base image is using images.astronomer.cloud and try to login to the registry")
 			}
-			baseImageRegistry := config.CFG.RemoteBaseImageRegistry.GetString()
+			baseImageRegistry := config.CFG.RemoteBaseImageRegistry.GetHomeOnlyString()
 			fmt.Printf("Authenticating with base image registry: %s\n", baseImageRegistry)
 			err := airflow.DockerLogin(baseImageRegistry, registryUsername, c.Token)
 			if err != nil {

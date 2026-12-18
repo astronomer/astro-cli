@@ -59,12 +59,12 @@ func (c *Context) GetPublicRESTAPIURL(version string) string {
 	return domainutil.GetURLToEndpoint(apiProtocol(), domainutil.FormatDomain(c.Domain), version)
 }
 
-// apiProtocol is the scheme the API URLs are built with: cloud.api.protocol
+// apiProtocol is the scheme the API URLs are built with: the global cloud.api.protocol
 // when it is http or https (in any case, spaces trimmed), https otherwise. The value is spliced in front of
 // "://" and the host, so anything else (a full URL, say) would move every
 // request, token and all, to another host.
 func apiProtocol() string {
-	if strings.EqualFold(strings.TrimSpace(CFG.CloudAPIProtocol.GetString()), "http") {
+	if strings.EqualFold(strings.TrimSpace(CFG.CloudAPIProtocol.GetHomeOnlyString()), "http") {
 		return "http"
 	}
 	return "https"
