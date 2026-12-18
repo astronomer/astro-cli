@@ -132,7 +132,7 @@ func NewHTTPClient() *httputil.HTTPClient {
 			Timeout: time.Duration(dialTimeout) * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: time.Duration(dialTimeout) * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.CFG.HoustonSkipVerifyTLS.GetBool()},
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.CFG.HoustonSkipVerifyTLS.GetHomeOnlyBool()},
 	}
 	return httpClient
 }

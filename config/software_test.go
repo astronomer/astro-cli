@@ -120,3 +120,23 @@ func (s *Suite) TestPrintCurrentSoftwareContext() {
 	s.NoError(err)
 	s.Contains(buf.String(), "localhost")
 }
+
+// cloud.api.port and cloud.api.ws_protocol are a port and a scheme and nothing more;
+// anything else falls back to the default.
+func (s *Suite) TestContextSoftwareURLsKeepPortAndScheme() {
+	initTestConfig()
+	defer CFG.CloudWSProtocol.SetHomeString("wss") //nolint:errcheck
+	defer CFG.CloudAPIPort.SetHomeString("443")    //nolint:errcheck
+	c := Context{Domain: "astro.example.com"}
+	for _, tc := range []struct{ ws, port, api, wss string }{
+		{"wss", "8080", "https://houston.astro.example.com:8080/v1", "wss://houston.astro.example.com:8080/ws"},
+		{"WS ", "443", "https://houston.astro.example.com:443/v1", "ws://houston.astro.example.com:443/ws"},
+		{"wss://other.example/x?", "443@other.example", "https://houston.astro.example.com:443/v1", "wss://houston.astro.example.com:443/ws"},
+		{"", "70000", "https://houston.astro.example.com:443/v1", "wss://houston.astro.example.com:443/ws"},
+	} {
+		s.NoError(CFG.CloudWSProtocol.SetHomeString(tc.ws))
+		s.NoError(CFG.CloudAPIPort.SetHomeString(tc.port))
+		s.Equal(tc.api, c.GetSoftwareAPIURL(), tc.port)
+		s.Equal(tc.wss, c.GetSoftwareWebsocketURL(), tc.ws+" "+tc.port)
+	}
+}
