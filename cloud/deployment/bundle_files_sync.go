@@ -381,10 +381,9 @@ func syncFromBundle(src BundlePath, dst string, opts *BundleSyncOptions, wsID, d
 	return nil
 }
 
-// applyDownload applies plan to localDir from dir in a bundle at version. The
-// download starts before anything changes, so a request that fails changes
-// nothing; then the deletes in blocking make way for the transfers, which are
-// written before the other deletes.
+// applyDownload applies a sync plan after reading and validating the full bundle
+// archive in temporary storage. It then performs blocking deletes, writes
+// transfers, and removes other deletes.
 func applyDownload(dir, version, localDir string, plan *bundleSyncPlan, blocking map[string]bool, b bundleRef, astroV1Alpha1StreamClient astrov1alpha1.ClientInterface) error {
 	transfers := slices.Concat(plan.added, plan.updated)
 	if len(transfers) > 0 {
@@ -393,17 +392,25 @@ func applyDownload(dir, version, localDir string, plan *bundleSyncPlan, blocking
 			return err
 		}
 		defer archive.Close()
+
+		staged, err := os.CreateTemp("", "astro-bundle-sync-*.tar.gz")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(staged.Name())
+		defer staged.Close()
+
+		wanted, err := stageBundleDownload(archive, staged, transfers)
+		if err != nil {
+			return err
+		}
 		for relPath := range blocking {
 			err = removeLocalFile(localDir, relPath)
 			if err != nil {
 				return err
 			}
 		}
-		wanted := make(map[string]bool, len(transfers))
-		for _, relPath := range transfers {
-			wanted[relPath] = true
-		}
-		_, err = unpackBundleDirectory(archive, localDir, func(relPath string) bool {
+		_, err = unpackBundleDirectory(staged, localDir, func(relPath string) bool {
 			return wanted[relPath]
 		})
 		if err != nil {
@@ -420,6 +427,33 @@ func applyDownload(dir, version, localDir string, plan *bundleSyncPlan, blocking
 		}
 	}
 	return nil
+}
+
+// stageBundleDownload saves the archive as it is read and checks that it
+// contains every planned transfer before the first local delete or write.
+func stageBundleDownload(archive io.Reader, staged *os.File, transfers []string) (map[string]bool, error) {
+	wanted := make(map[string]bool, len(transfers))
+	for _, relPath := range transfers {
+		wanted[relPath] = false
+	}
+	err := walkBundleArchive(io.TeeReader(archive, staged), func(relPath string, _ io.Reader) error {
+		if _, ok := wanted[relPath]; ok {
+			wanted[relPath] = true
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, relPath := range transfers {
+		if !wanted[relPath] {
+			return nil, fmt.Errorf("downloaded bundle is missing %s", relPath)
+		}
+	}
+	if _, err := staged.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return wanted, nil
 }
 
 // blockingDeletes returns the deletes of a download that must come before its
