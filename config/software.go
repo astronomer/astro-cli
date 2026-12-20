@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 
 	"github.com/astronomer/astro-cli/pkg/printutil"
 )
@@ -62,7 +64,7 @@ func (c *Context) GetSoftwareAPIURL() string {
 		"%s://houston.%s:%s/v1",
 		apiProtocol(),
 		c.Domain,
-		CFG.CloudAPIPort.GetString(),
+		apiPort(),
 	)
 }
 
@@ -87,8 +89,24 @@ func (c *Context) GetSoftwareWebsocketURL() string {
 
 	return fmt.Sprintf(
 		"%s://houston.%s:%s/ws",
-		CFG.CloudWSProtocol.GetString(),
+		wsProtocol(),
 		c.Domain,
-		CFG.CloudAPIPort.GetString(),
+		apiPort(),
 	)
+}
+
+// wsProtocol is the global cloud.api.ws_protocol when it says ws, wss otherwise.
+func wsProtocol() string {
+	if strings.EqualFold(strings.TrimSpace(CFG.CloudWSProtocol.GetHomeOnlyString()), "ws") {
+		return "ws"
+	}
+	return "wss"
+}
+
+// apiPort is the global cloud.api.port when it is a port number, 443 otherwise.
+func apiPort() string {
+	if n, err := strconv.Atoi(strings.TrimSpace(CFG.CloudAPIPort.GetHomeOnlyString())); err == nil && n >= 1 && n <= 65535 {
+		return strconv.Itoa(n)
+	}
+	return "443"
 }
