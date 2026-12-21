@@ -268,7 +268,7 @@ func (from1x *project1x) carriedDeploySettings() (carried []carried1x, handled m
 			if err != nil {
 				continue
 			}
-			if b == (key == "git-metadata") {
+			if b == (key == "git-metadata" || key == "cosmos-boost") {
 				handled[s.key] = true
 				continue // the default
 			}

@@ -174,9 +174,18 @@ func TestTheSpelling1xReadDecidesADeploySetting(t *testing.T) {
 }
 
 func TestADeploySettingAtItsDefaultWritesNothing(t *testing.T) {
-	res := convert1x(t, "project:\n  name: orders\ndeploy:\n  git_metadata: true\nsha_as_tag: false\n", fakeSettings)
+	res := convert1x(t, "project:\n  name: orders\ndeploy:\n  git_metadata: true\nsha_as_tag: false\ncosmos_boost:\n  pre_deploy: true\n", fakeSettings)
 	data, err := os.ReadFile(filepath.Join(res.Dir, manifest.Marker))
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "[tool.astro.deploy]")
 	assert.Empty(t, res.Notes)
+}
+
+// 1.x's off switch for Cosmos Boost is carried, because v2 turns it on by default.
+func TestAnExplicitCosmosBoostOptOutIsCarried(t *testing.T) {
+	res := convert1x(t, "project:\n  name: orders\ncosmos_boost:\n  pre_deploy: false\n", fakeSettings)
+
+	m, err := manifest.Load(filepath.Join(res.Dir, manifest.Marker))
+	require.NoError(t, err)
+	assert.False(t, m.Astro.Deploy.CosmosBoost)
 }
