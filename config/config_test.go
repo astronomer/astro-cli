@@ -266,6 +266,16 @@ func (s *Suite) TestMigrateHomeConfig() {
 		s.True(CFG.DuplicateImageVolumes.GetBool())
 	})
 
+	s.Run("drops the cosmos_boost.pre_deploy default saved by 1.45.x", func() {
+		fs := afero.NewMemMapFs()
+		s.writeHomeConfig(fs, "cosmos_boost:\n    pre_deploy: \"false\"\n")
+
+		migrateHomeConfig(fs)
+
+		s.False(viperHome.IsSet(CFG.CosmosBoostPreDeploy.Path))
+		s.True(CFG.CosmosBoostPreDeploy.GetBool())
+	})
+
 	s.Run("keeps everything the user chose", func() {
 		fs := afero.NewMemMapFs()
 		s.writeHomeConfig(fs, "page_size: \"50\"\npostgres:\n    tag: \"13.4\"\n")

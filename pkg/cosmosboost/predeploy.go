@@ -121,8 +121,9 @@ func BestEffortPreDeploy(path string) {
 		fmt.Printf("Warning: the Cosmos Boost pre-deploy step failed, continuing deploy: %s\n", err)
 		return
 	}
-	// Non-dbt projects process no units; stay silent for them.
-	if len(summary.Results) > 0 {
+	// Skipped units wrote nothing; with none stamped (a non-dbt project),
+	// stay silent.
+	if len(summary.Results)-summary.CountSkipped() > 0 {
 		fmt.Println("Cosmos Boost pre-deploy step complete")
 	}
 }
