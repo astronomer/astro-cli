@@ -3,8 +3,13 @@ package auth
 import (
 	"bytes"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -14,6 +19,7 @@ import (
 	"github.com/astronomer/astro-cli/airflow"
 	"github.com/astronomer/astro-cli/airflow/mocks"
 	"github.com/astronomer/astro-cli/config"
+	"github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/houston"
 	houstonMocks "github.com/astronomer/astro-cli/houston/mocks"
 	testUtil "github.com/astronomer/astro-cli/pkg/testing"
@@ -626,7 +632,79 @@ func (s *Suite) TestLogout() {
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
-			Logout(tt.args.domain)
+			Logout(tt.args.domain, io.Discard)
+		})
+	}
+}
+
+func (s *Suite) TestLogoutRevokesBFFSession() {
+	type request struct{ method, path, authorization, origin string }
+	tests := []struct {
+		name         string
+		token        string
+		status       int
+		hang         bool
+		unreachable  bool
+		wantRequests int
+		wantWarning  bool
+	}{
+		{name: "auth proxy token is revoked", token: "apcc_session", status: http.StatusNoContent, wantRequests: 1},
+		{name: "Houston JWT is cleared with no request", token: "eyJhbGciOiJIUzI1NiJ9.e30.sig", status: http.StatusNoContent},
+		{name: "service account key is cleared with no request", token: "0123456789abcdef", status: http.StatusNoContent},
+		{name: "revoke that fails warns", token: "apcc_session", status: http.StatusServiceUnavailable, wantRequests: 1, wantWarning: true},
+		{name: "unreachable host warns", token: "apcc_session", unreachable: true, wantWarning: true},
+		{name: "host that never answers times out and warns", token: "apcc_session", status: http.StatusNoContent, hang: true, wantRequests: 1, wantWarning: true},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			fs := afero.NewMemMapFs()
+			afero.WriteFile(fs, config.HomeConfigFile, testUtil.NewTestConfig("localhost"), 0o777)
+			config.InitConfig(fs)
+
+			var mu sync.Mutex
+			var requests []request
+			release := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				requests = append(requests, request{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin")})
+				mu.Unlock()
+				if tt.hang {
+					<-release
+				}
+				w.WriteHeader(tt.status)
+			}))
+			defer server.Close()
+			defer close(release)
+			s.NoError(config.CFG.LocalHouston.SetHomeString(server.URL + "/v1"))
+			if tt.unreachable {
+				server.Close()
+			}
+
+			origTimeout := bffLogoutTimeout
+			bffLogoutTimeout = 100 * time.Millisecond
+			defer func() { bffLogoutTimeout = origTimeout }()
+
+			c, err := context.GetContext("localhost")
+			s.NoError(err)
+			s.NoError(c.SetContextKey("token", tt.token))
+
+			out := &bytes.Buffer{}
+			Logout("localhost", out)
+
+			mu.Lock()
+			defer mu.Unlock()
+			s.Len(requests, tt.wantRequests)
+			for _, r := range requests {
+				s.Equal(request{http.MethodPost, "/bff/logout", "Bearer " + tt.token, ""}, r)
+			}
+			if tt.wantWarning {
+				s.Contains(out.String(), "Warning: could not end the session on the server")
+			} else {
+				s.Empty(out.String())
+			}
+			c, err = context.GetContext("localhost")
+			s.NoError(err)
+			s.Empty(c.Token)
 		})
 	}
 }

@@ -1,10 +1,14 @@
 package auth
 
 import (
+	httpContext "context"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/versions"
 
@@ -13,6 +17,7 @@ import (
 	"github.com/astronomer/astro-cli/config"
 	"github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/houston"
+	"github.com/astronomer/astro-cli/pkg/httputil"
 	"github.com/astronomer/astro-cli/pkg/input"
 	"github.com/astronomer/astro-cli/pkg/logger"
 )
@@ -37,6 +42,11 @@ const (
 	localAPCDomain       = "localhost.me"
 	registryDomainPrefix = "registry."
 	defaultPageSize      = 100
+
+	// Only tokens the auth proxy issues carry this prefix, never a Houston JWT or a service-account key.
+	bffSessionTokenPrefix = "apcc_"
+	bffLogoutPath         = "/bff/logout"
+	bffLogoutWarningMsg   = "Warning: could not end the session on the server, so the token stays valid until it expires: %s\n"
 )
 
 var (
@@ -46,6 +56,8 @@ var (
 
 	// this is used to monkey patch the function in order to write unit test cases
 	registryHandlerInit = airflow.RegistryHandlerInit
+
+	bffLogoutTimeout = 5 * time.Second
 )
 
 // basicAuth handles authentication with the houston api
@@ -261,11 +273,17 @@ func Login(domain string, oAuthOnly bool, username, password, token, houstonVers
 	return nil
 }
 
-// Logout removes the locally stored token and reset current context
-func Logout(domain string) {
+// Logout ends the session on the server when the token is one the auth proxy issued, then removes the locally stored token and resets the current context
+func Logout(domain string, out io.Writer) {
 	c, err := context.GetContext(domain)
 	if err != nil {
 		return
+	}
+
+	if strings.HasPrefix(c.Token, bffSessionTokenPrefix) {
+		if err := revokeBFFSession(&c); err != nil {
+			fmt.Fprintf(out, bffLogoutWarningMsg, err.Error())
+		}
 	}
 
 	err = c.SetContextKey("token", "")
@@ -279,6 +297,28 @@ func Logout(domain string) {
 		fmt.Println("Failed to reset current context: ", err.Error())
 		return
 	}
+}
+
+// revokeBFFSession asks the auth proxy on the context's Houston host to end every session on the token's login
+func revokeBFFSession(c *config.Context) error {
+	logoutURL, err := url.Parse(c.GetSoftwareAPIURL())
+	if err != nil {
+		return err
+	}
+	logoutURL.Path = bffLogoutPath
+
+	ctx, cancel := httpContext.WithTimeout(httpContext.Background(), bffLogoutTimeout)
+	defer cancel()
+	resp, err := houston.NewHTTPClient().Do(&httputil.DoOptions{
+		Context: ctx,
+		Method:  http.MethodPost,
+		Path:    logoutURL.String(),
+		Headers: map[string]string{"Authorization": "Bearer " + c.Token},
+	})
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
 
 func checkClusterDomain(domain string) error {

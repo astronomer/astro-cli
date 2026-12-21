@@ -85,7 +85,7 @@ func logout(cmd *cobra.Command, args []string, out io.Writer) error {
 	if context.IsCloudDomain(domain) {
 		return cloudLogout(domain, out)
 	}
-	apcLogout(domain)
+	apcLogout(domain, out)
 	return nil
 }
 
