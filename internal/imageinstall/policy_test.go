@@ -254,3 +254,39 @@ version = "1.0"
 	}, lists.Requirements)
 	assert.Equal(t, []string{"sqlglot==30.21.0 ; sys_platform == 'linux'"}, lists.Constraints)
 }
+
+// Extras of a package the image keeps at the runtime's version (Airflow, and
+// what the runtime's constraints file pins) are asked for by name alone, so the
+// install keeps that version and brings what they need, at the lock's versions.
+func TestApplyKeepsTheExtrasOfWhatTheImageHas(t *testing.T) {
+	lists, warnings, err := apply(&policyInput{
+		pyproject: []byte("[project]\nname = 'p'\ndependencies = ['apache-airflow[snowflake]==3.4.*', 'SQLAlchemy[asyncio]', 'apache-airflow-core']\n"),
+		pylock: []byte(`
+[[packages]]
+name = "apache-airflow"
+version = "3.4.1"
+[[packages]]
+name = "apache-airflow-core"
+version = "3.4.1"
+[[packages]]
+name = "apache-airflow-providers-snowflake"
+version = "6.22.0"
+[[packages]]
+name = "sqlalchemy"
+version = "2.0.59"
+[[packages]]
+name = "greenlet"
+version = "3.5.6"
+marker = "platform_machine == 'x86_64'"
+`),
+		runtimePins:   []string{"apache-airflow==3.4.1", "apache-airflow-core==3.4.1", "SQLAlchemy==2.0.59"},
+		baseInstalled: []string{"apache-airflow==3.4.1", "apache-airflow-core==3.4.1", "SQLAlchemy==2.0.59"},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
+	assert.Equal(t, []string{"apache-airflow[snowflake]", "sqlalchemy[asyncio]"}, lists.Requirements)
+	assert.Equal(t, []string{
+		"apache-airflow-providers-snowflake==6.22.0",
+		"greenlet==3.5.6 ; platform_machine == 'x86_64'",
+	}, lists.Constraints)
+}

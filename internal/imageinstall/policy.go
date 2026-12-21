@@ -21,6 +21,9 @@ import (
 //     SDK, unless the project lists it with a version.
 //   - So is every package the runtime's constraints file pins (SQLAlchemy, on
 //     Airflow 3): the runtime decides those.
+//   - Extras [project] dependencies ask of any of those are asked for by name
+//     alone (apache-airflow[snowflake]): the install keeps the version the
+//     image has, and brings what the extras need at the lock's versions.
 //   - A package the project names itself, in dependencies,
 //     optional-dependencies or a dependency group, goes into requirements.txt
 //     at the lock's version, with the extras [project] dependencies ask for:
@@ -291,6 +294,13 @@ func apply(in *policyInput) (imagebuild.InstallLists, []string, error) {
 		pkg := &lock.Packages[i]
 		name := manifest.DistName(pkg.Name)
 		if leftOut(name) {
+			// The image has it at the runtime's version, so its extras are
+			// asked for by name alone: the install keeps the version it has
+			// and brings what the extras need, which only the constraints
+			// would otherwise name.
+			if extras := project.extras[name]; len(extras) > 0 {
+				lists.Requirements = append(lists.Requirements, withMarker(withExtras(name, extras), pkg.Marker))
+			}
 			continue
 		}
 		_, own := project.own[name]
