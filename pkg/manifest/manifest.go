@@ -319,7 +319,7 @@ type Deploy struct {
 	ClientRegistry string
 	// CosmosBoost is cosmos-boost, whether a deploy that uploads the project's
 	// Dags generates Cosmos Boost files for the dbt projects among them into
-	// the upload. False unless set.
+	// the upload. True unless the table sets it false.
 	CosmosBoost bool
 	// GitMetadata is git-metadata, whether a deploy records the commit it
 	// ships. True unless the table sets it false.
@@ -1452,10 +1452,11 @@ func (p *parser) workspace(key string, kind LinkKind, raw any, fallback string) 
 }
 
 // DefaultDeploy is [tool.astro.deploy] when the project sets none of it: a
-// deploy records its commit, and nothing else is on. A deploy with no project
-// behaves as this. The zero Deploy is not it, since GitMetadata defaults on.
+// deploy records its commit and generates Cosmos Boost files, and nothing else
+// is on. A deploy with no project behaves as this. The zero Deploy is not it,
+// since GitMetadata and CosmosBoost default on.
 func DefaultDeploy() Deploy {
-	return Deploy{GitMetadata: true}
+	return Deploy{CosmosBoost: true, GitMetadata: true}
 }
 
 // deploy decodes [tool.astro.deploy], applying each setting's default.
@@ -1471,7 +1472,9 @@ func (p *parser) deploy(v any) Deploy {
 	if raw, ok := table["git-metadata"]; ok {
 		d.GitMetadata = p.boolean(key+".git-metadata", raw)
 	}
-	d.CosmosBoost = p.boolean(key+".cosmos-boost", table["cosmos-boost"])
+	if raw, ok := table["cosmos-boost"]; ok {
+		d.CosmosBoost = p.boolean(key+".cosmos-boost", raw)
+	}
 	d.ShaAsTag = p.boolean(key+".sha-as-tag", table["sha-as-tag"])
 	return d
 }

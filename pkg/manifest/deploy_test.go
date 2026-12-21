@@ -13,7 +13,7 @@ func TestDeployDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Deploy{GitMetadata: true}); m.Astro.Deploy != want {
+	if want := (Deploy{CosmosBoost: true, GitMetadata: true}); m.Astro.Deploy != want {
 		t.Errorf("got %+v, want %+v", m.Astro.Deploy, want)
 	}
 }
@@ -25,6 +25,26 @@ func TestDeploySettings(t *testing.T) {
 	}
 	if want := (Deploy{ClientRegistry: "quay.io/acme/client", CosmosBoost: true, ShaAsTag: true}); m.Astro.Deploy != want {
 		t.Errorf("got %+v, want %+v", m.Astro.Deploy, want)
+	}
+}
+
+// cosmos-boost is on unless the table turns it off, and a table that sets
+// other keys leaves it on.
+func TestDeployCosmosBoostDefaultsOn(t *testing.T) {
+	for name, tbl := range map[string]string{
+		"no table":       "",
+		"other key":      "\n[tool.astro.deploy]\nsha-as-tag = true\n",
+		"explicit true":  "\n[tool.astro.deploy]\ncosmos-boost = true\n",
+		"explicit false": "\n[tool.astro.deploy]\ncosmos-boost = false\n",
+	} {
+		m, err := Parse([]byte(deployBase + tbl))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := name != "explicit false"
+		if m.Astro.Deploy.CosmosBoost != want {
+			t.Errorf("%s: CosmosBoost = %v, want %v", name, m.Astro.Deploy.CosmosBoost, want)
+		}
 	}
 }
 

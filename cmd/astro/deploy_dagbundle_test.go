@@ -344,7 +344,7 @@ func TestDeployImageNotesTheLinksSkippedDagBundle(t *testing.T) {
 // --git-metadata and --cosmos-boost with --name say the project's
 // [tool.astro.deploy] governs a Dag bundle's, not that they mean nothing.
 func TestBundleDeployNameSaysWhereProjectSettingsLive(t *testing.T) {
-	for _, flag := range []string{"--git-metadata=false", "--cosmos-boost"} {
+	for _, flag := range []string{"--git-metadata=false", "--cosmos-boost=false"} {
 		fake := &fakeCmdDeployer{dag: bundleDagResult()}
 		setupManifestDeploy(t, fake)
 		_, err := execBundleDeployOut("--name", "nightly", "-d", "prod", flag)
@@ -365,4 +365,11 @@ func TestBundleDeployNameRefusesADeploymentName(t *testing.T) {
 	assert.True(t, cliout.IsUsage(err), err.Error())
 	assert.Contains(t, err.Error(), "--deployment analytics is not a link of this project or a Deployment id")
 	assert.Contains(t, err.Error(), "Only a non-Dag bundle is looked up by Deployment name")
+}
+
+// astro bundle deploy generates Cosmos Boost files unless --cosmos-boost=false.
+func TestBundleDeployCosmosBoostDefaultsOn(t *testing.T) {
+	f := newBundleDeployCmd().Flags().Lookup("cosmos-boost")
+	require.NotNil(t, f)
+	assert.Equal(t, "true", f.DefValue)
 }
