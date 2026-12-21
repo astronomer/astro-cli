@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	neturl "net/url"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -20,9 +21,14 @@ import (
 //     SDK, unless the project lists it with a version.
 //   - So is every package the runtime's constraints file pins (SQLAlchemy, on
 //     Airflow 3): the runtime decides those.
+//   - Extras [project] dependencies ask of any of those are asked for by name
+//     alone (apache-airflow[snowflake]): the install keeps the version the
+//     image has, and brings what the extras need at the lock's versions.
 //   - A package the project names itself, in dependencies,
 //     optional-dependencies or a dependency group, goes into requirements.txt
-//     at the lock's version.
+//     at the lock's version, with the extras [project] dependencies ask for:
+//     the packages those extras need are only constrained, so nothing else
+//     requests them.
 //   - Any other package the base image does not already have goes into the
 //     lock's constraints file at the lock's version; one it has keeps the
 //     runtime's tested version. When what the image has is not known (a
@@ -124,6 +130,10 @@ type projectNames struct {
 	// routed are the names a [tool.uv.sources] entry, or one of a list of
 	// them, routes to an index.
 	routed map[string]bool
+	// extras maps each name [project] dependencies lists to the extras its
+	// listings ask for. Those are the extras uv exports; one asked for only
+	// in optional-dependencies or a dependency group is not.
+	extras map[string][]string
 }
 
 // readProject reads projectNames from pyproject.toml's bytes.
@@ -143,13 +153,15 @@ func readProject(data []byte) (projectNames, error) {
 	if err := toml.Unmarshal(data, &doc); err != nil {
 		return projectNames{}, fmt.Errorf("reading pyproject.toml: %w", err)
 	}
-	p := projectNames{own: map[string]bool{}, routed: map[string]bool{}}
+	p := projectNames{own: map[string]bool{}, routed: map[string]bool{}, extras: map[string][]string{}}
 	add := func(req string) {
 		name := manifest.DistName(req)
 		p.own[name] = p.own[name] || statesVersion(req)
 	}
 	for _, r := range doc.Project.Dependencies {
 		add(r)
+		name := manifest.DistName(r)
+		p.extras[name] = unionExtras(p.extras[name], requestedExtras(r))
 	}
 	for _, rs := range doc.Project.OptionalDependencies {
 		for _, r := range rs {
@@ -176,6 +188,41 @@ func readProject(data []byte) (projectNames, error) {
 		}
 	}
 	return p, nil
+}
+
+// requestedExtras are the extras req asks for, normalized as PEP 685 compares
+// them: the names between the brackets after the distribution name.
+func requestedExtras(req string) []string {
+	rest := strings.TrimSpace(req)
+	i := strings.IndexAny(rest, "[ \t<>=!~;@(")
+	if i < 0 {
+		return nil
+	}
+	rest = strings.TrimSpace(rest[i:])
+	if !strings.HasPrefix(rest, "[") {
+		return nil
+	}
+	inner, _, ok := strings.Cut(rest[1:], "]")
+	if !ok {
+		return nil
+	}
+	var extras []string
+	for _, e := range strings.Split(inner, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			extras = append(extras, manifest.DistName(e))
+		}
+	}
+	return extras
+}
+
+// unionExtras is the sorted set of the extras in a and b.
+func unionExtras(a, b []string) []string {
+	if len(b) == 0 {
+		return a
+	}
+	merged := slices.Concat(a, b)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 // statesVersion reports a requirement that limits its version: a specifier
@@ -247,10 +294,18 @@ func apply(in *policyInput) (imagebuild.InstallLists, []string, error) {
 		pkg := &lock.Packages[i]
 		name := manifest.DistName(pkg.Name)
 		if leftOut(name) {
+			// The image has it at the runtime's version, so its extras are
+			// asked for by name alone: the install keeps the version it has
+			// and brings what the extras need, which only the constraints
+			// would otherwise name.
+			if extras := project.extras[name]; len(extras) > 0 {
+				lists.Requirements = append(lists.Requirements, withMarker(withExtras(name, extras), pkg.Marker))
+			}
 			continue
 		}
 		_, own := project.own[name]
-		refs := directRefs(pkg, urls)
+		requested := withExtras(pkg.Name, project.extras[name])
+		refs := directRefs(pkg, requested, urls)
 		switch {
 		case len(refs) == 0 && project.routed[name] && hasFiles(pkg):
 			// Installed first, alone and without its dependencies, from the
@@ -258,17 +313,16 @@ func apply(in *policyInput) (imagebuild.InstallLists, []string, error) {
 			// version, so the main install finds it there and installs the
 			// dependencies it needs that the image lacks, at the lock's
 			// versions.
-			line := withMarker(pin(pkg), pkg.Marker)
-			lists.Routed = append(lists.Routed, line)
+			lists.Routed = append(lists.Routed, withMarker(pin(pkg.Name, pkg), pkg.Marker))
 			lists.RoutedLinks = append(lists.RoutedLinks, fileLinks(pkg, urls)...)
-			lists.Requirements = append(lists.Requirements, line)
+			lists.Requirements = append(lists.Requirements, withMarker(pin(requested, pkg), pkg.Marker))
 		case own || len(refs) > 0:
 			if len(refs) == 0 {
-				refs = []string{withMarker(pin(pkg), pkg.Marker)}
+				refs = []string{withMarker(pin(requested, pkg), pkg.Marker)}
 			}
 			lists.Requirements = append(lists.Requirements, refs...)
 		case pkg.Version != "" && installed != nil:
-			lists.Constraints = append(lists.Constraints, withMarker(pin(pkg), pkg.Marker))
+			lists.Constraints = append(lists.Constraints, withMarker(pin(pkg.Name, pkg), pkg.Marker))
 		}
 		git = git || pkg.VCS != nil
 	}
@@ -305,11 +359,20 @@ func refuseLocal(lock *pylock, leftOut func(name string) bool) error {
 }
 
 // pin is name==version, or the bare name for a package with no version.
-func pin(pkg *lockedPackage) string {
+func pin(name string, pkg *lockedPackage) string {
 	if pkg.Version == "" {
-		return pkg.Name
+		return name
 	}
-	return pkg.Name + "==" + pkg.Version
+	return name + "==" + pkg.Version
+}
+
+// withExtras is name[extra,...], or name for none. A constraint cannot carry
+// extras, so only requirement lines take them.
+func withExtras(name string, extras []string) string {
+	if len(extras) == 0 {
+		return name
+	}
+	return name + "[" + strings.Join(extras, ",") + "]"
 }
 
 // withMarker is line limited to the environments marker names, as PEP 508
@@ -349,18 +412,18 @@ func pinName(line string) string {
 // --hash option: pip and uv both check a fragment on the file they download,
 // and pip would take a --hash on any line as --require-hashes for the whole
 // file, which the lines installed by name cannot meet.
-func directRefs(pkg *lockedPackage, urls *urlCleaner) []string {
+func directRefs(pkg *lockedPackage, name string, urls *urlCleaner) []string {
 	switch {
 	case pkg.VCS != nil:
 		v := pkg.VCS
-		ref := fmt.Sprintf("%s @ %s+%s@%s", pkg.Name, v.Type, urls.clean(v.URL), v.CommitID)
+		ref := fmt.Sprintf("%s @ %s+%s@%s", name, v.Type, urls.clean(v.URL), v.CommitID)
 		if v.Subdirectory != "" {
 			ref += "#subdirectory=" + v.Subdirectory
 		}
 		return []string{withMarker(ref, pkg.Marker)}
 	case pkg.Archive != nil && pkg.Archive.URL != "":
 		url := withHash(urls.clean(pkg.Archive.URL), pkg.Archive.Hashes["sha256"])
-		return []string{withMarker(pkg.Name+" @ "+url, pkg.Marker)}
+		return []string{withMarker(name+" @ "+url, pkg.Marker)}
 	}
 	return nil
 }
