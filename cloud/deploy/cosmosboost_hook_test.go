@@ -181,9 +181,9 @@ func TestBuildImageRunsPreDeployOnBuildContextWhenEnabled(t *testing.T) {
 }
 
 // TestUploadBundleFailsWhenStaleArtifactUnremovable pins the safety property
-// of deploys that run the step: a deploy that cannot guarantee the payload is free of
-// stale artifacts must fail rather than ship one, because consumers cannot
-// tell fresh from stale.
+// of deploys that run the step: a deploy that cannot guarantee the payload is
+// free of stale artifacts must fail rather than ship one, because consumers
+// cannot tell fresh from stale.
 func TestUploadBundleFailsWhenStaleArtifactUnremovable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory write-permission semantics differ on windows")
@@ -210,8 +210,8 @@ func TestUploadBundleFailsWhenStaleArtifactUnremovable(t *testing.T) {
 
 // TestUploadBundleIsANoOpWhenDisabled pins the opt-out contract (review ask on
 // astronomer/astro-cli#2236): with the gate off the deploy neither walks nor
-// mutates the tree - even an artifact left by an earlier deploy that ran the step stays
-// in place, and removing it is `astro dbt cleanup`'s job.
+// mutates the tree - even an artifact left by an earlier deploy that ran the
+// step stays in place, and removing it is `astro dbt cleanup`'s job.
 func TestUploadBundleIsANoOpWhenDisabled(t *testing.T) {
 	setupCosmosBoostEnv(t)
 	require.NoError(t, config.CFG.CosmosBoostPreDeploy.SetHomeString("false"))
@@ -264,9 +264,9 @@ func TestBuildImageFailsWhenStaleArtifactUnremovable(t *testing.T) {
 	mockImageHandler.AssertExpectations(t)
 }
 
-// TestUploadBundleFailsOnForeignSidecar: a deploy running the step must not ship a
-// sidecar from an unrecognized producer - cleanup will not delete it, the
-// plugin would consume it, so the deploy stops and asks for manual removal.
+// TestUploadBundleFailsOnForeignSidecar: a deploy running the step must not
+// ship a sidecar from an unrecognized producer - cleanup will not delete it,
+// the plugin would consume it, so the deploy stops and asks for manual removal.
 func TestUploadBundleFailsOnForeignSidecar(t *testing.T) {
 	setupCosmosBoostEnv(t)
 	require.NoError(t, config.CFG.CosmosBoostPreDeploy.SetHomeString("true"))

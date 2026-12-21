@@ -271,3 +271,11 @@ func TestBestEffortPreDeployCompleteMessage(t *testing.T) {
 		require.NotContains(t, out, complete)
 	})
 }
+
+func TestEnsureCleanWalkErrorDoesNotSuggestRemovingFiles(t *testing.T) {
+	err := EnsureClean(filepath.Join(t.TempDir(), "does-not-exist"))
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "directory permissions")
+	require.NotContains(t, err.Error(), "astro dbt cleanup")
+}

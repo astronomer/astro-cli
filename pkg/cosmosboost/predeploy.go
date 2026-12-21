@@ -55,9 +55,12 @@ func runPreDeploy(path string) (precompute.Summary, error) {
 	return summary, nil
 }
 
-// errCleanupWalk marks a cleanup that could not walk its roots (as opposed to
-// failing to remove a specific file).
-var errCleanupWalk = errors.New("walking for Cosmos Boost artifacts")
+// walkError marks a cleanup that could not walk its roots, as opposed to
+// failing to remove a specific file. It adds no text of its own.
+type walkError struct{ err error }
+
+func (e walkError) Error() string { return e.err.Error() }
+func (e walkError) Unwrap() error { return e.err }
 
 // cleanupRoots deletes the sidecars earlier pre-deploy runs wrote under
 // roots. Files this integration did not write are left in place; the summary
@@ -65,7 +68,7 @@ var errCleanupWalk = errors.New("walking for Cosmos Boost artifacts")
 func cleanupRoots(roots []string) (precompute.CleanupSummary, error) {
 	summary, err := precompute.Cleanup(roots)
 	if err != nil {
-		return summary, fmt.Errorf("removing the Cosmos Boost artifacts: %w: %w", errCleanupWalk, err)
+		return summary, fmt.Errorf("removing the Cosmos Boost artifacts: %w", walkError{err})
 	}
 	debugReport("cleanup", summary)
 	if failed := summary.CountFailed(); failed > 0 {
@@ -93,8 +96,9 @@ func removeArtifacts(roots []string) error {
 func EnsureClean(path string) error {
 	summary, err := cleanupRoots([]string{path})
 	if err != nil {
-		if errors.Is(err, errCleanupWalk) {
-			return fmt.Errorf("%w; fix the access problem on the path above (for example, directory permissions) and retry", err)
+		var we walkError
+		if errors.As(err, &we) {
+			return fmt.Errorf("%w; fix access to the path (for example, directory permissions) and retry", err)
 		}
 		return fmt.Errorf("%w; remove the reported files (or run 'astro dbt cleanup %s') and retry", err, path)
 	}
