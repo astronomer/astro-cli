@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -637,8 +638,46 @@ func (s *Suite) TestLogout() {
 	}
 }
 
+type bffLogoutRequest struct{ method, path, authorization, origin, savedToken string }
+
+type fakeBFFLogout struct {
+	status   int
+	redirect bool
+	hang     bool
+	release  chan struct{}
+
+	mu       sync.Mutex
+	requests []bffLogoutRequest
+}
+
+func (f *fakeBFFLogout) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	saved, _ := context.GetContext("localhost")
+	f.mu.Lock()
+	f.requests = append(f.requests, bffLogoutRequest{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin"), saved.Token})
+	f.mu.Unlock()
+	if f.redirect && r.URL.Path == bffLogoutPath {
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+		return
+	}
+	if f.hang {
+		select {
+		case <-f.release:
+		case <-time.After(time.Second):
+		}
+	}
+	w.WriteHeader(f.status)
+	if f.status >= http.StatusBadRequest {
+		_, _ = w.Write([]byte("unexpected error body"))
+	}
+}
+
+func (f *fakeBFFLogout) recorded() []bffLogoutRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests)
+}
+
 func (s *Suite) TestLogoutRevokesBFFSession() {
-	type request struct{ method, path, authorization, origin string }
 	tests := []struct {
 		name         string
 		token        string
@@ -664,33 +703,10 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 			afero.WriteFile(fs, config.HomeConfigFile, testUtil.NewTestConfig("localhost"), 0o777)
 			config.InitConfig(fs)
 
-			var mu sync.Mutex
-			var requests []request
-			var tokenDuringRevoke string
-			release := make(chan struct{})
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				ctxDuring, _ := context.GetContext("localhost")
-				mu.Lock()
-				tokenDuringRevoke = ctxDuring.Token
-				requests = append(requests, request{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin")})
-				mu.Unlock()
-				if tt.redirect && r.URL.Path == bffLogoutPath {
-					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
-					return
-				}
-				if tt.hang {
-					select {
-					case <-release:
-					case <-time.After(time.Second):
-					}
-				}
-				w.WriteHeader(tt.status)
-				if tt.status >= http.StatusBadRequest {
-					_, _ = w.Write([]byte("unexpected error body"))
-				}
-			}))
+			bff := &fakeBFFLogout{status: tt.status, redirect: tt.redirect, hang: tt.hang, release: make(chan struct{})}
+			server := httptest.NewServer(bff)
 			defer server.Close()
-			defer close(release)
+			defer close(bff.release)
 			s.NoError(config.CFG.LocalHouston.SetHomeString(server.URL + "/v1"))
 			if tt.unreachable {
 				server.Close()
@@ -709,16 +725,14 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 			out := &bytes.Buffer{}
 			Logout("localhost", out)
 
-			mu.Lock()
-			defer mu.Unlock()
+			requests := bff.recorded()
 			// The client can time out before a stalled server records the request, so the count only holds when the server answers.
 			if !tt.hang {
 				s.Len(requests, tt.wantRequests)
 			}
 			for _, r := range requests {
-				s.Equal(request{http.MethodPost, "/bff/logout", "Bearer " + tt.token, ""}, r)
+				s.Equal(bffLogoutRequest{http.MethodPost, "/bff/logout", "Bearer " + tt.token, "", ""}, r)
 			}
-			s.Empty(tokenDuringRevoke)
 			if tt.wantWarning {
 				s.Contains(out.String(), "Warning: could not confirm the session ended on the server")
 				s.NotContains(out.String(), "unexpected error body")
