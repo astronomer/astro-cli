@@ -17,7 +17,6 @@ import (
 	"github.com/astronomer/astro-cli/config"
 	"github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/houston"
-	"github.com/astronomer/astro-cli/pkg/httputil"
 	"github.com/astronomer/astro-cli/pkg/input"
 	"github.com/astronomer/astro-cli/pkg/logger"
 )
@@ -273,18 +272,14 @@ func Login(domain string, oAuthOnly bool, username, password, token, houstonVers
 	return nil
 }
 
-// Logout ends the session on the server when the token is one the auth proxy issued, then removes the locally stored token and resets the current context
+// Logout removes the locally stored token, resets the current context, and ends the session on the server when the token is one the auth proxy issued
 func Logout(domain string, out io.Writer) {
 	c, err := context.GetContext(domain)
 	if err != nil {
 		return
 	}
 
-	if strings.HasPrefix(c.Token, bffSessionTokenPrefix) {
-		if err := revokeBFFSession(&c); err != nil {
-			fmt.Fprintf(out, bffLogoutWarningMsg, err.Error())
-		}
-	}
+	token := c.Token
 
 	err = c.SetContextKey("token", "")
 	if err != nil {
@@ -295,12 +290,17 @@ func Logout(domain string, out io.Writer) {
 	err = config.ResetCurrentContext()
 	if err != nil {
 		fmt.Fprintln(out, "Failed to reset current context: ", err.Error())
-		return
+	}
+
+	if strings.HasPrefix(token, bffSessionTokenPrefix) {
+		if err := revokeBFFSession(&c, token); err != nil {
+			fmt.Fprintf(out, bffLogoutWarningMsg, err.Error())
+		}
 	}
 }
 
 // revokeBFFSession asks the auth proxy on the context's Houston host to end every session on the token's login
-func revokeBFFSession(c *config.Context) error {
+func revokeBFFSession(c *config.Context, token string) error {
 	logoutURL, err := url.Parse(c.GetSoftwareAPIURL())
 	if err != nil {
 		return err
@@ -309,17 +309,18 @@ func revokeBFFSession(c *config.Context) error {
 
 	ctx, cancel := httpContext.WithTimeout(httpContext.Background(), bffLogoutTimeout)
 	defer cancel()
-	client := houston.NewHTTPClient()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, logoutURL.String(), http.NoBody)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	client := houston.NewHTTPClient().HTTPClient
 	// A redirect to another host drops Authorization, and the auth proxy answers 204 even with no token, so a followed redirect could pass as a logout.
-	client.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	resp, err := client.Do(&httputil.DoOptions{
-		Context: ctx,
-		Method:  http.MethodPost,
-		Path:    logoutURL.String(),
-		Headers: map[string]string{"Authorization": "Bearer " + c.Token},
-	})
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}

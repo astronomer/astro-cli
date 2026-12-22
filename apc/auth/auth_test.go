@@ -666,9 +666,12 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 
 			var mu sync.Mutex
 			var requests []request
+			var tokenDuringRevoke string
 			release := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ctxDuring, _ := context.GetContext("localhost")
 				mu.Lock()
+				tokenDuringRevoke = ctxDuring.Token
 				requests = append(requests, request{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin")})
 				mu.Unlock()
 				if tt.redirect && r.URL.Path == bffLogoutPath {
@@ -676,9 +679,15 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 					return
 				}
 				if tt.hang {
-					<-release
+					select {
+					case <-release:
+					case <-time.After(time.Second):
+					}
 				}
 				w.WriteHeader(tt.status)
+				if tt.status >= http.StatusBadRequest {
+					_, _ = w.Write([]byte("unexpected error body"))
+				}
 			}))
 			defer server.Close()
 			defer close(release)
@@ -687,9 +696,11 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 				server.Close()
 			}
 
-			origTimeout := bffLogoutTimeout
-			bffLogoutTimeout = 100 * time.Millisecond
-			defer func() { bffLogoutTimeout = origTimeout }()
+			if tt.hang {
+				origTimeout := bffLogoutTimeout
+				bffLogoutTimeout = 100 * time.Millisecond
+				defer func() { bffLogoutTimeout = origTimeout }()
+			}
 
 			c, err := context.GetContext("localhost")
 			s.NoError(err)
@@ -707,8 +718,10 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 			for _, r := range requests {
 				s.Equal(request{http.MethodPost, "/bff/logout", "Bearer " + tt.token, ""}, r)
 			}
+			s.Empty(tokenDuringRevoke)
 			if tt.wantWarning {
 				s.Contains(out.String(), "Warning: could not confirm the session ended on the server")
+				s.NotContains(out.String(), "unexpected error body")
 			} else {
 				s.Empty(out.String())
 			}
