@@ -46,7 +46,7 @@ const (
 	// Only tokens the auth proxy issues carry this prefix, never a Houston JWT or a service-account key.
 	bffSessionTokenPrefix = "apcc_"
 	bffLogoutPath         = "/bff/logout"
-	bffLogoutWarningMsg   = "Warning: could not end the session on the server, so the token stays valid until it expires: %s\n"
+	bffLogoutWarningMsg   = "Warning: could not confirm the session ended on the server, so the token may stay valid until it expires: %s\n"
 )
 
 var (
@@ -294,7 +294,7 @@ func Logout(domain string, out io.Writer) {
 	// remove the current context
 	err = config.ResetCurrentContext()
 	if err != nil {
-		fmt.Println("Failed to reset current context: ", err.Error())
+		fmt.Fprintln(out, "Failed to reset current context: ", err.Error())
 		return
 	}
 }
@@ -318,7 +318,11 @@ func revokeBFFSession(c *config.Context) error {
 	if err != nil {
 		return err
 	}
-	return resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("auth proxy logout returned status %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func checkClusterDomain(domain string) error {

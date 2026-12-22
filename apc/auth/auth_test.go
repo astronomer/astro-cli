@@ -652,8 +652,9 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 		{name: "Houston JWT is cleared with no request", token: "eyJhbGciOiJIUzI1NiJ9.e30.sig", status: http.StatusNoContent},
 		{name: "service account key is cleared with no request", token: "0123456789abcdef", status: http.StatusNoContent},
 		{name: "revoke that fails warns", token: "apcc_session", status: http.StatusServiceUnavailable, wantRequests: 1, wantWarning: true},
+		{name: "success other than 204 warns", token: "apcc_session", status: http.StatusOK, wantRequests: 1, wantWarning: true},
 		{name: "unreachable host warns", token: "apcc_session", unreachable: true, wantWarning: true},
-		{name: "host that never answers times out and warns", token: "apcc_session", status: http.StatusNoContent, hang: true, wantRequests: 1, wantWarning: true},
+		{name: "host that never answers times out and warns", token: "apcc_session", status: http.StatusNoContent, hang: true, wantWarning: true},
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
@@ -693,12 +694,15 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 
 			mu.Lock()
 			defer mu.Unlock()
-			s.Len(requests, tt.wantRequests)
+			// The client can time out before a stalled server records the request, so the count only holds when the server answers.
+			if !tt.hang {
+				s.Len(requests, tt.wantRequests)
+			}
 			for _, r := range requests {
 				s.Equal(request{http.MethodPost, "/bff/logout", "Bearer " + tt.token, ""}, r)
 			}
 			if tt.wantWarning {
-				s.Contains(out.String(), "Warning: could not end the session on the server")
+				s.Contains(out.String(), "Warning: could not confirm the session ended on the server")
 			} else {
 				s.Empty(out.String())
 			}

@@ -104,6 +104,7 @@ func (s *CmdSuite) TestLogout() {
 	}
 	apcLogout = func(domain string, out io.Writer) {
 		s.Equal(apcDomain, domain)
+		s.Same(os.Stdout, out)
 	}
 
 	// cloud logout success
