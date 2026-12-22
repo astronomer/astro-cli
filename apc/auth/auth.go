@@ -283,13 +283,13 @@ func Logout(domain string, out io.Writer) {
 
 	err = c.SetContextKey("token", "")
 	if err != nil {
-		return
-	}
-
-	// remove the current context
-	err = config.ResetCurrentContext()
-	if err != nil {
-		fmt.Fprintln(out, "Failed to reset current context: ", err.Error())
+		fmt.Fprintln(out, "Failed to clear token: ", err.Error())
+	} else {
+		// remove the current context
+		err = config.ResetCurrentContext()
+		if err != nil {
+			fmt.Fprintln(out, "Failed to reset current context: ", err.Error())
+		}
 	}
 
 	if strings.HasPrefix(token, bffSessionTokenPrefix) {

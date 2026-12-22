@@ -746,6 +746,37 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 	}
 }
 
+func (s *Suite) TestLogoutRevokesBFFSessionWhenConfigIsReadOnly() {
+	fs := afero.NewMemMapFs()
+	afero.WriteFile(fs, config.HomeConfigFile, testUtil.NewTestConfig("localhost"), 0o777)
+	config.InitConfig(fs)
+
+	var mu sync.Mutex
+	var gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	s.NoError(config.CFG.LocalHouston.SetHomeString(server.URL + "/v1"))
+
+	c, err := context.GetContext("localhost")
+	s.NoError(err)
+	s.NoError(c.SetContextKey("token", "apcc_session"))
+
+	config.InitConfig(afero.NewReadOnlyFs(fs))
+
+	out := &bytes.Buffer{}
+	Logout("localhost", out)
+
+	mu.Lock()
+	defer mu.Unlock()
+	s.Equal("Bearer apcc_session", gotAuth)
+	s.Contains(out.String(), "Failed to clear token:")
+}
+
 func (s *Suite) TestCheckClusterDomain() {
 	fs := afero.NewMemMapFs()
 	configYaml := testUtil.NewTestConfig("localhost")
