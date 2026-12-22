@@ -644,6 +644,7 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 		token        string
 		status       int
 		hang         bool
+		redirect     bool
 		unreachable  bool
 		wantRequests int
 		wantWarning  bool
@@ -653,6 +654,7 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 		{name: "service account key is cleared with no request", token: "0123456789abcdef", status: http.StatusNoContent},
 		{name: "revoke that fails warns", token: "apcc_session", status: http.StatusServiceUnavailable, wantRequests: 1, wantWarning: true},
 		{name: "success other than 204 warns", token: "apcc_session", status: http.StatusOK, wantRequests: 1, wantWarning: true},
+		{name: "redirect is not followed and warns", token: "apcc_session", status: http.StatusNoContent, redirect: true, wantRequests: 1, wantWarning: true},
 		{name: "unreachable host warns", token: "apcc_session", unreachable: true, wantWarning: true},
 		{name: "host that never answers times out and warns", token: "apcc_session", status: http.StatusNoContent, hang: true, wantWarning: true},
 	}
@@ -669,6 +671,10 @@ func (s *Suite) TestLogoutRevokesBFFSession() {
 				mu.Lock()
 				requests = append(requests, request{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin")})
 				mu.Unlock()
+				if tt.redirect && r.URL.Path == bffLogoutPath {
+					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+					return
+				}
 				if tt.hang {
 					<-release
 				}

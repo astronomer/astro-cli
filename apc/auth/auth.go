@@ -309,7 +309,12 @@ func revokeBFFSession(c *config.Context) error {
 
 	ctx, cancel := httpContext.WithTimeout(httpContext.Background(), bffLogoutTimeout)
 	defer cancel()
-	resp, err := houston.NewHTTPClient().Do(&httputil.DoOptions{
+	client := houston.NewHTTPClient()
+	// A redirect to another host drops Authorization, and the auth proxy answers 204 even with no token, so a followed redirect could pass as a logout.
+	client.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := client.Do(&httputil.DoOptions{
 		Context: ctx,
 		Method:  http.MethodPost,
 		Path:    logoutURL.String(),
