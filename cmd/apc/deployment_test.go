@@ -646,6 +646,44 @@ func (s *Suite) TestDeploymentUpdateInvalidExecutor() {
 	})
 }
 
+func (s *Suite) TestDeploymentAstroExecutor() {
+	sendsAstro := mock.MatchedBy(func(vars map[string]interface{}) bool {
+		return vars["executor"] == houston.AstroExecutorType
+	})
+
+	s.Run("create sends AstroExecutor and prints no Flower URL", func() {
+		appConfig = &houston.AppConfig{}
+		api := new(mocks.ClientInterface)
+		api.On("GetAppConfig", mock.Anything).Return(appConfig, nil)
+		api.On("GetPlatformVersion", nil).Return("0.25.0", nil)
+		api.On("CreateDeployment", sendsAstro).Return(mockDeployment, nil).Once()
+		houstonClient = api
+
+		output, err := execDeploymentCmd("create", "--label=new-deployment-name", "--executor=astro")
+		s.NoError(err)
+		s.Contains(output, "Successfully created deployment with Astro executor")
+		s.NotContains(output, "Flower Dashboard")
+		api.AssertCalled(s.T(), "CreateDeployment", sendsAstro)
+	})
+
+	s.Run("update sends AstroExecutor", func() {
+		appConfig = &houston.AppConfig{}
+		api := new(mocks.ClientInterface)
+		api.On("GetAppConfig", mock.Anything).Return(appConfig, nil)
+		api.On("GetPlatformVersion", nil).Return("0.25.0", nil)
+		deployment := &houston.Deployment{
+			DagDeployment: houston.DagDeploymentConfig{Type: houston.ImageDeploymentType},
+		}
+		api.On("GetDeployment", mock.Anything).Return(deployment, nil).Once()
+		api.On("UpdateDeployment", sendsAstro).Return(mockDeployment, nil).Once()
+		houstonClient = api
+
+		_, err := execDeploymentCmd("update", "cknrml96n02523xr97ygj95n5", "--executor=astro")
+		s.NoError(err)
+		api.AssertCalled(s.T(), "UpdateDeployment", sendsAstro)
+	})
+}
+
 func (s *Suite) TestDeploymentUpdateFromTypeDagDeployToNonDagDeploy() {
 	s.Run("user should be prompted if new deployment type is not dag_deploy but current type is dag_deploy. User rejects.", func() {
 		appConfig = &houston.AppConfig{
