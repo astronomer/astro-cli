@@ -17,6 +17,7 @@ const (
 	localExecutorArg      = "local"
 	kubernetesExecutorArg = "kubernetes"
 	k8sExecutorArg        = "k8s"
+	astroExecutorArg      = "astro"
 
 	cliDeploymentHardDeletePrompt              = "\nWarning: This action permanently deletes all data associated with this Deployment, including the database. You will not be able to recover it. Proceed with delete?"
 	cliDeploymentUnadoptPrompt                 = "\nWarning: This permanently removes the Deployment record from APC. The Airflow custom resource, its namespace, and its metadata database are left untouched, but this action cannot be undone from the CLI. Proceed with unadopt?"
@@ -112,6 +113,9 @@ $ astro deployment create --label=my-new-deployment --executor=k8s --runtime-ver
 
 # Create Operator deployment (APC 2.1.0+).
 $ astro deployment create --label=my-operator-deployment --executor=k8s --cluster-id=123 --mode=operator
+
+# Create Operator deployment with Astro executor (APC 2.3.0+, Airflow 3 Runtime).
+$ astro deployment create --label=my-astro-deployment --executor=astro --runtime-version=3.1-1 --cluster-id=123 --mode=operator
 `
 
 	createExampleDagDeployment = `
@@ -234,7 +238,7 @@ func newDeploymentCreateCmd(out io.Writer) *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&deploymentCreateLabel, "label", "l", "", "Label of your deployment")
-	cmd.Flags().StringVarP(&executor, "executor", "e", celeryExecutorArg, "The executor used in your Airflow deployment, one of: local, celery, or kubernetes")
+	cmd.Flags().StringVarP(&executor, "executor", "e", celeryExecutorArg, "The executor used in your Airflow deployment, one of: local, celery, kubernetes, or astro")
 	cmd.Flags().StringVarP(&airflowVersion, "airflow-version", "a", "", "Add desired Airflow version parameter: e.g: 1.10.5 or 1.10.7")
 	cmd.Flags().StringVarP(&releaseName, "release-name", "r", "", "Set custom release-name if possible")
 	cmd.Flags().StringVarP(&cloudRole, "cloud-role", "c", "", "Set cloud role to annotate service accounts in deployment")
@@ -429,7 +433,7 @@ $ astro deployment update [deployment ID] --dag-deployment-type=volume --nfs-loc
 		dagOnlyDeployEnabled = appConfig.Flags.DagOnlyDeployment
 	}
 
-	cmd.Flags().StringVarP(&executorUpdate, "executor", "e", "", "Add executor parameter: local, celery, or kubernetes")
+	cmd.Flags().StringVarP(&executorUpdate, "executor", "e", "", "Add executor parameter: local, celery, kubernetes, or astro")
 
 	// let's hide under feature flag
 	if nfsMountDAGDeploymentEnabled || gitSyncDAGDeploymentEnabled || dagOnlyDeployEnabled {

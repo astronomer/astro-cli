@@ -201,10 +201,16 @@ func (s *Suite) TestValidateExecutorArg() {
 			expectedErr: "",
 		},
 		{
+			name:        "valid astro executor",
+			args:        args{executor: astroExecutorArg},
+			result:      houston.AstroExecutorType,
+			expectedErr: "",
+		},
+		{
 			name:        "invalid executor",
 			args:        args{executor: "invalid test"},
 			result:      "",
-			expectedErr: "please specify correct executor, one of: local, celery, kubernetes, k8s",
+			expectedErr: "please specify correct executor, one of: local, celery, kubernetes, k8s, astro",
 		},
 	}
 
