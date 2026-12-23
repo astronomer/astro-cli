@@ -16,15 +16,9 @@ import (
 	"github.com/astronomer/astro-cli/pkg/logger"
 )
 
-// The auth proxy swaps these opaque CLI tokens for a Houston JWT only on the upgrade request, so Houston must never see them.
-const CLISessionTokenPrefix = "apcc_"
+const streamClosedMsg = "Log stream closed by the server. If your session expired or was revoked, log in again with astro login."
 
-const (
-	sessionEndedMsg = "Your session has expired or been revoked. Please log in again with astro login."
-	streamClosedMsg = "Log stream closed by the server. If your session expired or was revoked, log in again with astro login."
-)
-
-var errSessionEnded = errors.New(sessionEndedMsg)
+var errTokenRejected = errors.New("the server rejected your token. It may have expired or been revoked; log in again with astro login")
 
 type AuthPayload struct {
 	Authorization string `json:"authorization,omitempty"`
@@ -87,18 +81,21 @@ func BuildDeploymentLogsSubscribeRequest(deploymentID, component, search string,
 
 // dial sends the token on the upgrade request, the only place the auth proxy can swap it.
 func dial(token, url string) (*websocket.Conn, error) {
-	h := http.Header{
-		"Sec-WebSocket-Protocol": []string{"graphql-ws"},
-		"Authorization":          []string{token},
+	h := http.Header{"Sec-WebSocket-Protocol": []string{"graphql-ws"}}
+	if token != "" {
+		h.Set("Authorization", token)
 	}
 	ws, resp, err := websocket.DefaultDialer.Dial(url, h)
-	if err != nil {
-		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-			return nil, errSessionEnded
-		}
+	if err == nil {
+		return ws, nil
+	}
+	if resp == nil {
 		return nil, fmt.Errorf("dial: %w", err)
 	}
-	return ws, nil
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, errTokenRejected
+	}
+	return nil, fmt.Errorf("dial: %s: %w", resp.Status, err)
 }
 
 func Subscribe(token, url, queryMessage string) error {
@@ -111,6 +108,7 @@ func Subscribe(token, url, queryMessage string) error {
 	defer ws.Close()
 
 	initSubscription := InitSubscription{Type: "connection_init"}
+	// The auth proxy swaps an opaque CLI token only on the upgrade request, so Houston must never receive one here.
 	if !strings.HasPrefix(token, CLISessionTokenPrefix) {
 		initSubscription.Payload.Authorization = token
 	}
@@ -135,7 +133,7 @@ func Subscribe(token, url, queryMessage string) error {
 			_, message, err := ws.ReadMessage()
 			if err != nil {
 				switch err.(type) {
-				// The auth proxy sends no close code on session end, and a dropped connection also surfaces here as 1006.
+				// No close code is contracted for session end, and a dropped connection also surfaces here as 1006.
 				case *websocket.CloseError:
 					fmt.Println(streamClosedMsg)
 					return
