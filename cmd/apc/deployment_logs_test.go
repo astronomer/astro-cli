@@ -97,8 +97,9 @@ func (s *Suite) TestDeploymentLogsWebServerRemoteLogs() {
 			api.On("GetPlatformVersion", nil).Return("0.25.0", nil)
 
 			houstonClient = api
-			_, err := execDeploymentCmd("logs", test.component, mockDeployment.ID)
+			output, err := execDeploymentCmd("logs", test.component, mockDeployment.ID)
 			s.ErrorIs(errMock, err)
+			s.NotContains(output, "Usage:")
 		})
 	}
 }

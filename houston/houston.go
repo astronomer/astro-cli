@@ -18,6 +18,8 @@ import (
 	"github.com/astronomer/astro-cli/pkg/httputil"
 )
 
+const CLISessionTokenPrefix = "apcc_"
+
 var (
 	HoustonClient ClientInterface
 

@@ -2,11 +2,13 @@ package houston
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -14,8 +16,12 @@ import (
 	"github.com/astronomer/astro-cli/pkg/logger"
 )
 
+const streamClosedMsg = "Log stream closed by the server. If your session expired or was revoked, log in again with astro login."
+
+var errTokenRejected = errors.New("the server rejected your token. It may have expired or been revoked; log in again with astro login")
+
 type AuthPayload struct {
-	Authorization string `json:"authorization"`
+	Authorization string `json:"authorization,omitempty"`
 }
 
 type InitSubscription struct {
@@ -73,22 +79,39 @@ func BuildDeploymentLogsSubscribeRequest(deploymentID, component, search string,
 	return string(b), nil
 }
 
-func Subscribe(jwtToken, url, queryMessage string) error {
+// dial sends the token on the upgrade request, the only place the auth proxy can swap it.
+func dial(token, url string) (*websocket.Conn, error) {
+	h := http.Header{"Sec-WebSocket-Protocol": []string{"graphql-ws"}}
+	if token != "" {
+		h.Set("Authorization", token)
+	}
+	ws, resp, err := websocket.DefaultDialer.Dial(url, h)
+	if err == nil {
+		return ws, nil
+	}
+	if resp == nil {
+		return nil, fmt.Errorf("dial: %w", err)
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, errTokenRejected
+	}
+	return nil, fmt.Errorf("dial: %s: %w", resp.Status, err)
+}
+
+func Subscribe(token, url, queryMessage string) error {
 	interrupt := make(chan os.Signal, 1)
 	signal.Notify(interrupt, os.Interrupt)
-	h := http.Header{"Sec-WebSocket-Protocol": []string{"graphql-ws"}}
-	ws, resp, err := websocket.DefaultDialer.Dial(url, h)
+	ws, err := dial(token, url)
 	if err != nil {
-		logger.Fatal("dial:", err)
+		return err
 	}
-	defer func() {
-		ws.Close()
-		if resp != nil {
-			resp.Body.Close()
-		}
-	}()
+	defer ws.Close()
 
-	initSubscription := InitSubscription{Type: "connection_init", Payload: AuthPayload{Authorization: jwtToken}}
+	initSubscription := InitSubscription{Type: "connection_init"}
+	// The auth proxy swaps an opaque CLI token only on the upgrade request, so Houston must never receive one here.
+	if !strings.HasPrefix(token, CLISessionTokenPrefix) {
+		initSubscription.Payload.Authorization = token
+	}
 	js, _ := json.Marshal(&initSubscription)
 
 	err = ws.WriteMessage(websocket.TextMessage, js)
@@ -110,8 +133,9 @@ func Subscribe(jwtToken, url, queryMessage string) error {
 			_, message, err := ws.ReadMessage()
 			if err != nil {
 				switch err.(type) {
+				// No close code is contracted for session end, and a dropped connection also surfaces here as 1006.
 				case *websocket.CloseError:
-					fmt.Println("Your token has expired. Please log in again.")
+					fmt.Println(streamClosedMsg)
 					return
 				default:
 					logger.Fatal(err)
