@@ -148,3 +148,62 @@ func TestCreateTarGzArchive_UsesForwardSlashNames(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateTarGzArchive_AddsOwnerWriteToReadOnlyEntries(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".astro/config.yaml", "project:\n  name: test\n")
+	writeFile(t, root, "dags/example.py", "print('hello')\n")
+
+	readOnlyDir := filepath.Join(root, ".astro")
+	readOnlyFile := filepath.Join(root, "dags", "example.py")
+	if err := os.Chmod(readOnlyFile, 0o444); err != nil {
+		t.Fatalf("chmod file: %v", err)
+	}
+	if err := os.Chmod(readOnlyDir, 0o555); err != nil {
+		t.Fatalf("chmod dir: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(readOnlyDir, DefaultDirPerm)
+		_ = os.Chmod(readOnlyFile, 0o644)
+	})
+
+	archivePath := filepath.Join(t.TempDir(), "project.tar.gz")
+	if err := createTarGzArchive(root, archivePath); err != nil {
+		t.Fatalf("createTarGzArchive error: %v", err)
+	}
+
+	f, err := os.Open(archivePath)
+	if err != nil {
+		t.Fatalf("open archive: %v", err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer gz.Close()
+
+	modes := map[string]int64{}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("read tar: %v", err)
+		}
+		modes[h.Name] = h.Mode
+	}
+
+	for _, name := range []string{".astro", ".astro/config.yaml", "dags", "dags/example.py"} {
+		mode, ok := modes[name]
+		if !ok {
+			t.Errorf("expected tar entry %q, got %v", name, modes)
+			continue
+		}
+		if mode&0o200 == 0 {
+			t.Errorf("expected tar entry %q to be owner-writable, got mode %o", name, mode)
+		}
+	}
+}

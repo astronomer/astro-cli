@@ -444,6 +444,10 @@ func createTarGzArchive(sourceDir, targetFile string) error {
 		// filepath.Rel returns backslashes, which the IDE would store as
 		// literal characters in a top-level file name.
 		header.Name = filepath.ToSlash(relPath)
+		// The IDE recreates entries with the archived mode, so a read-only
+		// local directory (e.g. a Windows folder with the Read-only attribute,
+		// reported as 0555) would stop it from writing the files inside.
+		header.Mode |= 0o200
 
 		// Write the header
 		if err := tarWriter.WriteHeader(header); err != nil {
