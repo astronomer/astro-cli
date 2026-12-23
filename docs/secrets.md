@@ -173,7 +173,7 @@ astro local env connection unlink warehouse /Users/me/old-etl   # drop a project
 
 ```
 # list (never includes values)
-[{"kind":"env","name":"API_URL","required":true,"secret":false,"source":".env"}]
+{"entries":[{"kind":"env","name":"API_URL","required":true,"secret":false,"source":".env"}]}
 
 # get
 {"kind":"env","name":"API_URL","source":".env","value":"https://..."}
