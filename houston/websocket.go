@@ -16,11 +16,13 @@ import (
 	"github.com/astronomer/astro-cli/pkg/logger"
 )
 
-// The auth proxy issues CLI tokens with this prefix. It swaps them for a Houston JWT
-// on the upgrade request only, so they must never reach Houston in connection_init.
-const sessionTokenPrefix = "apcc_"
+// The auth proxy swaps these opaque CLI tokens for a Houston JWT only on the upgrade request, so Houston must never see them.
+const CLISessionTokenPrefix = "apcc_"
 
-const sessionEndedMsg = "Your session has expired or been revoked. Please log in again with astro login."
+const (
+	sessionEndedMsg = "Your session has expired or been revoked. Please log in again with astro login."
+	streamClosedMsg = "Log stream closed by the server. If your session expired or was revoked, log in again with astro login."
+)
 
 var errSessionEnded = errors.New(sessionEndedMsg)
 
@@ -90,9 +92,6 @@ func dial(token, url string) (*websocket.Conn, error) {
 		"Authorization":          []string{token},
 	}
 	ws, resp, err := websocket.DefaultDialer.Dial(url, h)
-	if resp != nil {
-		resp.Body.Close()
-	}
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
 			return nil, errSessionEnded
@@ -102,18 +101,18 @@ func dial(token, url string) (*websocket.Conn, error) {
 	return ws, nil
 }
 
-func Subscribe(jwtToken, url, queryMessage string) error {
+func Subscribe(token, url, queryMessage string) error {
 	interrupt := make(chan os.Signal, 1)
 	signal.Notify(interrupt, os.Interrupt)
-	ws, err := dial(jwtToken, url)
+	ws, err := dial(token, url)
 	if err != nil {
 		return err
 	}
 	defer ws.Close()
 
 	initSubscription := InitSubscription{Type: "connection_init"}
-	if !strings.HasPrefix(jwtToken, sessionTokenPrefix) {
-		initSubscription.Payload.Authorization = jwtToken
+	if !strings.HasPrefix(token, CLISessionTokenPrefix) {
+		initSubscription.Payload.Authorization = token
 	}
 	js, _ := json.Marshal(&initSubscription)
 
@@ -136,10 +135,9 @@ func Subscribe(jwtToken, url, queryMessage string) error {
 			_, message, err := ws.ReadMessage()
 			if err != nil {
 				switch err.(type) {
-				// The auth proxy drops the connection without a close frame when the
-				// session ends, which gorilla reports as a CloseError too (1006).
+				// The auth proxy sends no close code on session end, and a dropped connection also surfaces here as 1006.
 				case *websocket.CloseError:
-					fmt.Println(sessionEndedMsg)
+					fmt.Println(streamClosedMsg)
 					return
 				default:
 					logger.Fatal(err)

@@ -64,9 +64,7 @@ func (s *Suite) TestSubscribe() {
 	})
 }
 
-// Records the upgrade request's Authorization header and the connection_init message,
-// then drops the TCP connection without a close frame, as the auth proxy does when a
-// session ends.
+// The server drops the connection without a close frame, as the auth proxy can when a session ends.
 func (s *Suite) TestSubscribeAuthorization() {
 	tests := []struct {
 		name        string
@@ -86,10 +84,10 @@ func (s *Suite) TestSubscribeAuthorization() {
 				if err != nil {
 					return
 				}
-				var init map[string]any
+				var initMsg map[string]any
 				_, message, _ := c.ReadMessage()
-				json.Unmarshal(message, &init)
-				gotInit <- init
+				json.Unmarshal(message, &initMsg)
+				gotInit <- initMsg
 				c.ReadMessage()
 				c.NetConn().Close()
 			}))
@@ -100,10 +98,10 @@ func (s *Suite) TestSubscribeAuthorization() {
 			})
 
 			s.Equal(tt.token, <-gotAuthorization)
-			init := <-gotInit
-			s.Equal("connection_init", init["type"])
-			s.Equal(tt.wantPayload, init["payload"])
-			s.Contains(out, sessionEndedMsg)
+			initMsg := <-gotInit
+			s.Equal("connection_init", initMsg["type"])
+			s.Equal(tt.wantPayload, initMsg["payload"])
+			s.Contains(out, streamClosedMsg)
 		})
 	}
 }
