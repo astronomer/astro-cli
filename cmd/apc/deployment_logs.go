@@ -67,7 +67,7 @@ astro deployment logs webserver YOU_DEPLOYMENT_ID -s string-to-find
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return fetchRemoteLogs(logWebserver, args, out)
+			return fetchRemoteLogs(cmd, logWebserver, args, out)
 		},
 	}
 	cmd.Flags().StringVarP(&search, "search", "s", "", "Search term inside logs")
@@ -88,7 +88,7 @@ astro deployment logs scheduler YOU_DEPLOYMENT_ID -s string-to-find
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return fetchRemoteLogs(logScheduler, args, out)
+			return fetchRemoteLogs(cmd, logScheduler, args, out)
 		},
 	}
 	cmd.Flags().StringVarP(&search, "search", "s", "", "Search term inside logs")
@@ -109,7 +109,7 @@ astro deployment logs workers YOU_DEPLOYMENT_ID -s string-to-find
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return fetchRemoteLogs(logWorker, args, out)
+			return fetchRemoteLogs(cmd, logWorker, args, out)
 		},
 	}
 	cmd.Flags().StringVarP(&search, "search", "s", "", "Search term inside logs")
@@ -131,7 +131,7 @@ astro deployment logs triggerer YOU_DEPLOYMENT_ID -s string-to-find
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return fetchRemoteLogs(logTriggerer, args, out)
+			return fetchRemoteLogs(cmd, logTriggerer, args, out)
 		},
 	}
 	cmd.Flags().StringVarP(&search, "search", "s", "", "Search term inside logs")
@@ -142,7 +142,8 @@ astro deployment logs triggerer YOU_DEPLOYMENT_ID -s string-to-find
 	return cmd
 }
 
-func fetchRemoteLogs(component string, args []string, out io.Writer) error {
+func fetchRemoteLogs(cmd *cobra.Command, component string, args []string, out io.Writer) error {
+	cmd.SilenceUsage = true
 	if follow {
 		return deployment.SubscribeDeploymentLog(args[0], component, search, since)
 	}
