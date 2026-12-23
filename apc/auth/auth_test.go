@@ -3,8 +3,14 @@ package auth
 import (
 	"bytes"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -14,6 +20,7 @@ import (
 	"github.com/astronomer/astro-cli/airflow"
 	"github.com/astronomer/astro-cli/airflow/mocks"
 	"github.com/astronomer/astro-cli/config"
+	"github.com/astronomer/astro-cli/context"
 	"github.com/astronomer/astro-cli/houston"
 	houstonMocks "github.com/astronomer/astro-cli/houston/mocks"
 	testUtil "github.com/astronomer/astro-cli/pkg/testing"
@@ -626,9 +633,148 @@ func (s *Suite) TestLogout() {
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
-			Logout(tt.args.domain)
+			Logout(tt.args.domain, io.Discard)
 		})
 	}
+}
+
+type bffLogoutRequest struct{ method, path, authorization, origin, savedToken string }
+
+type fakeBFFLogout struct {
+	status   int
+	redirect bool
+	hang     bool
+	release  chan struct{}
+
+	mu       sync.Mutex
+	requests []bffLogoutRequest
+}
+
+func (f *fakeBFFLogout) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	saved, _ := context.GetContext("localhost")
+	f.mu.Lock()
+	f.requests = append(f.requests, bffLogoutRequest{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Origin"), saved.Token})
+	f.mu.Unlock()
+	if f.redirect && r.URL.Path == bffLogoutPath {
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+		return
+	}
+	if f.hang {
+		select {
+		case <-f.release:
+		case <-time.After(time.Second):
+		}
+	}
+	w.WriteHeader(f.status)
+	if f.status >= http.StatusBadRequest {
+		_, _ = w.Write([]byte("unexpected error body"))
+	}
+}
+
+func (f *fakeBFFLogout) recorded() []bffLogoutRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests)
+}
+
+func (s *Suite) TestLogoutRevokesBFFSession() {
+	tests := []struct {
+		name         string
+		token        string
+		status       int
+		hang         bool
+		redirect     bool
+		unreachable  bool
+		wantRequests int
+		wantWarning  bool
+	}{
+		{name: "auth proxy token is revoked", token: "apcc_session", status: http.StatusNoContent, wantRequests: 1},
+		{name: "Houston JWT is cleared with no request", token: "eyJhbGciOiJIUzI1NiJ9.e30.sig", status: http.StatusNoContent},
+		{name: "service account key is cleared with no request", token: "0123456789abcdef", status: http.StatusNoContent},
+		{name: "revoke that fails warns", token: "apcc_session", status: http.StatusServiceUnavailable, wantRequests: 1, wantWarning: true},
+		{name: "success other than 204 warns", token: "apcc_session", status: http.StatusOK, wantRequests: 1, wantWarning: true},
+		{name: "redirect is not followed and warns", token: "apcc_session", status: http.StatusNoContent, redirect: true, wantRequests: 1, wantWarning: true},
+		{name: "unreachable host warns", token: "apcc_session", unreachable: true, wantWarning: true},
+		{name: "host that never answers times out and warns", token: "apcc_session", status: http.StatusNoContent, hang: true, wantWarning: true},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			fs := afero.NewMemMapFs()
+			afero.WriteFile(fs, config.HomeConfigFile, testUtil.NewTestConfig("localhost"), 0o777)
+			config.InitConfig(fs)
+
+			bff := &fakeBFFLogout{status: tt.status, redirect: tt.redirect, hang: tt.hang, release: make(chan struct{})}
+			server := httptest.NewServer(bff)
+			defer server.Close()
+			defer close(bff.release)
+			s.NoError(config.CFG.LocalHouston.SetHomeString(server.URL + "/v1"))
+			if tt.unreachable {
+				server.Close()
+			}
+
+			if tt.hang {
+				origTimeout := bffLogoutTimeout
+				bffLogoutTimeout = 100 * time.Millisecond
+				defer func() { bffLogoutTimeout = origTimeout }()
+			}
+
+			c, err := context.GetContext("localhost")
+			s.NoError(err)
+			s.NoError(c.SetContextKey("token", tt.token))
+
+			out := &bytes.Buffer{}
+			Logout("localhost", out)
+
+			requests := bff.recorded()
+			// The client can time out before a stalled server records the request, so the count only holds when the server answers.
+			if !tt.hang {
+				s.Len(requests, tt.wantRequests)
+			}
+			for _, r := range requests {
+				s.Equal(bffLogoutRequest{http.MethodPost, "/bff/logout", "Bearer " + tt.token, "", ""}, r)
+			}
+			if tt.wantWarning {
+				s.Contains(out.String(), "Warning: could not confirm the session ended on the server")
+				s.NotContains(out.String(), "unexpected error body")
+			} else {
+				s.Empty(out.String())
+			}
+			c, err = context.GetContext("localhost")
+			s.NoError(err)
+			s.Empty(c.Token)
+		})
+	}
+}
+
+func (s *Suite) TestLogoutRevokesBFFSessionWhenConfigIsReadOnly() {
+	fs := afero.NewMemMapFs()
+	afero.WriteFile(fs, config.HomeConfigFile, testUtil.NewTestConfig("localhost"), 0o777)
+	config.InitConfig(fs)
+
+	var mu sync.Mutex
+	var gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	s.NoError(config.CFG.LocalHouston.SetHomeString(server.URL + "/v1"))
+
+	c, err := context.GetContext("localhost")
+	s.NoError(err)
+	s.NoError(c.SetContextKey("token", "apcc_session"))
+
+	config.InitConfig(afero.NewReadOnlyFs(fs))
+
+	out := &bytes.Buffer{}
+	Logout("localhost", out)
+
+	mu.Lock()
+	defer mu.Unlock()
+	s.Equal("Bearer apcc_session", gotAuth)
+	s.Contains(out.String(), "Failed to clear token:")
 }
 
 func (s *Suite) TestCheckClusterDomain() {
