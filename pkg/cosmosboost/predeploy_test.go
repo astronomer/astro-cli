@@ -2,6 +2,7 @@ package cosmosboost
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -129,7 +130,7 @@ func TestPreDeployNonexistentPath(t *testing.T) {
 }
 
 // TestEnsureCleanRemovesStaleArtifacts covers the sequence the deploy hooks
-// run: EnsureClean first, then (opt-in) BestEffortPreDeploy — so an artifact
+// run: EnsureClean first, then BestEffortPreDeploy — so an artifact
 // from an earlier deploy, even one whose project no longer exists, cannot
 // survive into the payload.
 func TestEnsureCleanRemovesStaleArtifacts(t *testing.T) {
@@ -152,7 +153,7 @@ func TestEnsureCleanRemovesStaleArtifacts(t *testing.T) {
 
 // TestEnsureCleanFailsOnForeignSidecar pins the strict-ownership contract for
 // deploys: cleanup never deletes a file it does not own, but the plugin would
-// consume its version.hash all the same - so an enabled deploy must stop and
+// consume its version.hash all the same - so a deploy must stop and
 // ask for manual removal instead of shipping it.
 func TestEnsureCleanFailsOnForeignSidecar(t *testing.T) {
 	dir := t.TempDir()
@@ -228,4 +229,53 @@ func TestPreDeployReportsFailedUnits(t *testing.T) {
 // TestBestEffortPreDeployWarnsAndContinues: stamping failures never propagate.
 func TestBestEffortPreDeployWarnsAndContinues(t *testing.T) {
 	BestEffortPreDeploy(filepath.Join(t.TempDir(), "does-not-exist"))
+}
+
+// captureStdout returns what fn prints to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	orig := os.Stdout
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stdout = w
+	t.Cleanup(func() { os.Stdout = orig })
+	fn()
+	require.NoError(t, w.Close())
+	os.Stdout = orig
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestBestEffortPreDeployCompleteMessage(t *testing.T) {
+	const complete = "Cosmos Boost pre-deploy step complete"
+
+	t.Run("printed when a dbt project was stamped", func(t *testing.T) {
+		dir := t.TempDir()
+		writeDbtProject(t, dir)
+		out := captureStdout(t, func() { BestEffortPreDeploy(dir) })
+		require.Contains(t, out, complete)
+	})
+
+	t.Run("silent for a project without dbt", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0o644))
+		out := captureStdout(t, func() { BestEffortPreDeploy(dir) })
+		require.NotContains(t, out, complete)
+	})
+
+	t.Run("silent when only a non-dbt manifest-like file exists", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "app_manifest.json"), []byte(`{"name": "x"}`), 0o644))
+		out := captureStdout(t, func() { BestEffortPreDeploy(dir) })
+		require.NotContains(t, out, complete)
+	})
+}
+
+func TestEnsureCleanWalkErrorDoesNotSuggestRemovingFiles(t *testing.T) {
+	err := EnsureClean(filepath.Join(t.TempDir(), "does-not-exist"))
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "directory permissions")
+	require.NotContains(t, err.Error(), "astro dbt cleanup")
 }

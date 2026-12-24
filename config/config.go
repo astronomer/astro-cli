@@ -114,7 +114,7 @@ var (
 		TelemetryNoticeShown:    newCfg("telemetry.notice_shown", ""),
 		ProxyPort:               newCfg("proxy.port", "6563"),
 		OttoAutoUpdate:          newCfg("otto.auto_update", "true"),
-		CosmosBoostPreDeploy:    newCfg("cosmos_boost.pre_deploy", "false"),
+		CosmosBoostPreDeploy:    newCfg("cosmos_boost.pre_deploy", "true"),
 	}
 
 	// viperHome is the viper object in the users home directory
@@ -177,6 +177,8 @@ func initHome(fs afero.Fs) {
 // current value alone is not enough to recognize one.
 var supersededDefaults = map[string][]string{
 	CFG.PostgresTag.Path: {"12.6"},
+	// 1.45.x saved every default, so its home config carries the old "false".
+	CFG.CosmosBoostPreDeploy.Path: {"false"},
 }
 
 // migrateHomeConfig runs once against a config file written before the CLI stopped
