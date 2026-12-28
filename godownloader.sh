@@ -304,8 +304,9 @@ http_copy() {
 github_release() {
   owner_repo=$1
   version=$2
-  if [ -z $version ]; then
-    version=$(curl https://api.github.com/repos/${owner_repo}/releases/latest -s | tr -s '\n' ' ' | sed 's/.*"tag_name": "//' | sed 's/".*//')
+  if [ -z "$version" ]; then
+    body=$(github_api "repos/${owner_repo}/releases/latest") || return 1
+    version=$(printf '%s\n' "$body" | grep -m1 '"tag_name": "' | sed 's/.*"tag_name": "//' | sed 's/".*//')
   else
     case "$version" in
       v*) ;;
@@ -323,25 +324,46 @@ github_release() {
   test -z "$version" && return 1
   echo "$version"
 }
-# Returns 0 on a 200, 2 on a 404, and 1, having said why, on anything else.
-# GITHUB_TOKEN, when set, lifts the API's limit of 60 unauthenticated requests an hour
-github_api() {
-  if ! is_command curl; then
-    log_crit "curl is required to look up versions on GitHub"
-    return 1
-  fi
+github_api_curl() {
   # curl still prints the code (000) when it exits non-zero for no answer.
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     resp=$(curl -s -w '%{http_code}' -H "Authorization: Bearer ${GITHUB_TOKEN}" "https://api.github.com/$1") || true
   else
     resp=$(curl -s -w '%{http_code}' "https://api.github.com/$1") || true
   fi
-  code=$(printf '%s' "$resp" | tail -c 3)
-  body=${resp%???}
-  case "$code" in
+  _api_code=$(printf '%s' "$resp" | tail -c 3)
+  _api_body=${resp%???}
+  _api_headers=
+}
+github_api_wget() {
+  _wget_hdr=$(mktemp)
+  _wget_body=$(mktemp)
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    wget -q -S --header "Authorization: Bearer ${GITHUB_TOKEN}" -O "$_wget_body" "https://api.github.com/$1" 2>"$_wget_hdr" || true
+  else
+    wget -q -S -O "$_wget_body" "https://api.github.com/$1" 2>"$_wget_hdr" || true
+  fi
+  _api_headers=$(tr -d '\r' <"$_wget_hdr")
+  _api_body=$(cat "$_wget_body")
+  rm -f "$_wget_hdr" "$_wget_body"
+  # Parse the final HTTP status line (handles redirects; works on both GNU wget and busybox wget).
+  _api_code=$(printf '%s\n' "$_api_headers" | sed -n 's/^[[:space:]]*HTTP\/[0-9.][0-9.]*[[:space:]][[:space:]]*\([0-9][0-9][0-9]\).*/\1/p' | tail -n 1)
+}
+# Returns 0 on a 200, 2 on a 404, and 1, having said why, on anything else.
+# GITHUB_TOKEN, when set, lifts the API's limit of 60 unauthenticated requests an hour
+github_api() {
+  if is_command curl; then
+    github_api_curl "$1"
+  elif is_command wget; then
+    github_api_wget "$1"
+  else
+    log_crit "curl or wget is required to look up versions on GitHub"
+    return 1
+  fi
+  case "$_api_code" in
     200)
       # printf, not echo: dash's echo expands the backslashes in a release body.
-      printf '%s\n' "$body"
+      printf '%s\n' "$_api_body"
       return 0
       ;;
     404) return 2 ;;
@@ -350,10 +372,19 @@ github_api() {
       return 1
       ;;
   esac
-  case "$body" in
-    *"rate limit exceeded"*) log_crit "GitHub API rate limit exceeded; set GITHUB_TOKEN or try again later" ;;
-    *) log_crit "GitHub API answered HTTP ${code} for $1" ;;
+  case "$_api_body" in
+    *"rate limit exceeded"*)
+      log_crit "GitHub API rate limit exceeded; set GITHUB_TOKEN or try again later"
+      return 1
+      ;;
   esac
+  # Busybox wget and GNU wget (without --content-on-error) omit the response body on 4xx,
+  # so also detect rate limits from GitHub's X-RateLimit-Remaining: 0 header on 403.
+  if [ "$_api_code" = "403" ] && printf '%s\n' "$_api_headers" | grep -qiE '^[[:space:]]*x-ratelimit-remaining:[[:space:]]*0([[:space:]]|$)'; then
+    log_crit "GitHub API rate limit exceeded; set GITHUB_TOKEN or try again later"
+    return 1
+  fi
+  log_crit "GitHub API answered HTTP ${_api_code} for $1"
   return 1
 }
 is_version_prefix() {
