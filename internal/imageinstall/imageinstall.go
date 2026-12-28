@@ -82,7 +82,8 @@ func Fill(ctx context.Context, req *imagebuild.Request, warn func(string)) error
 // to commit it: what is installed is then what the project would run. When
 // uv cannot check or relock, a committed uv.lock is installed as it stands
 // (settleLock). An error is returned only for a lock that could not be
-// listed, or a pyproject.toml that cannot be read.
+// listed, a pyproject.toml that cannot be read, or a package from a path on
+// this machine (ErrLocalSource), which is refused with a lock and without one.
 func (r Resolver) Fill(ctx context.Context, req *imagebuild.Request, warn func(string)) error {
 	if warn == nil {
 		warn = func(string) {}
@@ -105,22 +106,9 @@ func (r Resolver) Fill(ctx context.Context, req *imagebuild.Request, warn func(s
 		return fmt.Errorf("reading the project's pyproject.toml: %w", err)
 	}
 
-	client, err := r.UV(ctx)
-	if err != nil {
-		warn(fmt.Sprintf("the image installs pyproject.toml's dependencies without uv.lock's versions: uv is needed to read the lock, and %s. Install uv (https://docs.astral.sh/uv/) to build what the lock says", uvProblem(err)))
-		return nil
-	}
-	settled, asCommitted := settleLock(ctx, client, project, warn)
-	if !settled {
-		return nil
-	}
-	exported, err := client.ExportPylock(ctx, project)
-	switch {
-	case err != nil && asCommitted:
-		warn("uv could not read the committed uv.lock either, so the image installs pyproject.toml's dependencies without a lock's versions: " + err.Error())
-		return nil
-	case err != nil:
-		return fmt.Errorf("listing what uv.lock installs: %w", err)
+	exported, err := r.exportLock(ctx, project, pyproject, warn)
+	if err != nil || exported == nil {
+		return err
 	}
 
 	in := policyInput{pyproject: pyproject, pylock: exported, packages: req.Packages}
@@ -151,37 +139,67 @@ func (r Resolver) Fill(ctx context.Context, req *imagebuild.Request, warn func(s
 	return nil
 }
 
-// settleLock makes sure project has a uv.lock to install from: settled is
-// false when it has none and uv could not write one, and asCommitted reports
-// a lock uv did not vouch for, installed as it stands. Only uv's answer that the lock is
-// missing or out of date (uv.ErrLockMissing, uv.ErrLockStale) runs uv lock in
-// the project, with a warning to commit what it writes. A check uv could not
-// make, offline or against an index it cannot reach, says nothing about the
-// lock, so the committed one is installed as it stands; so is a stale one uv
-// could not lock again, rather than nothing the project pinned.
-func settleLock(ctx context.Context, client UV, project string, warn func(string)) (settled, asCommitted bool) {
-	err := client.LockCheck(ctx, project)
+// exportLock is what uv says project's uv.lock installs, settled first
+// (settleLock), or nil when there is no lock to read, with why said through
+// warn. An install the lock does not decide, or a stale one does, refuses a
+// package from a path (refuseLocalUnlocked) rather than warn.
+func (r Resolver) exportLock(ctx context.Context, project string, pyproject []byte, warn func(string)) ([]byte, error) {
+	refuseOrWarn := func(w string) error {
+		if err := refuseLocalUnlocked(pyproject); err != nil {
+			return err
+		}
+		warn(w)
+		return nil
+	}
+	client, err := r.UV(ctx)
+	if err != nil {
+		return nil, refuseOrWarn(fmt.Sprintf("the image installs pyproject.toml's dependencies without uv.lock's versions: uv is needed to read the lock, and %s. Install uv (https://docs.astral.sh/uv/) to build what the lock says", uvProblem(err)))
+	}
+	asCommitted, err := settleLock(ctx, client, project, warn)
+	switch {
+	case err != nil && !asCommitted:
+		return nil, refuseOrWarn("uv could not lock the project, so the image installs pyproject.toml's dependencies without a lock's versions: " + err.Error())
+	case err != nil:
+		if err := refuseOrWarn("uv could not lock the project again, so the image installs uv.lock as committed, without what pyproject.toml changed since: " + err.Error()); err != nil {
+			return nil, err
+		}
+	}
+	exported, err := client.ExportPylock(ctx, project)
+	switch {
+	case err != nil && asCommitted:
+		return nil, refuseOrWarn("uv could not read the committed uv.lock either, so the image installs pyproject.toml's dependencies without a lock's versions: " + err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("listing what uv.lock installs: %w", err)
+	}
+	return exported, nil
+}
+
+// settleLock makes sure project has a uv.lock to install from. asCommitted
+// reports a lock uv did not vouch for, installed as it stands, and err is why
+// uv could not write a missing or stale one: with asCommitted the stale lock is
+// still there to install, and without it there is none. Only uv's answer that
+// the lock is missing or out of date (uv.ErrLockMissing, uv.ErrLockStale) runs
+// uv lock in the project, with a warning to commit what it writes. A check uv
+// could not make, offline or against an index it cannot reach, says nothing
+// about the lock, so the committed one is installed as it stands; so is a
+// stale one uv could not lock again, rather than nothing the project pinned.
+func settleLock(ctx context.Context, client UV, project string, warn func(string)) (asCommitted bool, err error) {
+	err = client.LockCheck(ctx, project)
 	_, statErr := os.Stat(filepath.Join(project, "uv.lock"))
 	hasLock := statErr == nil
 	switch {
 	case err == nil:
-		return true, false
+		return false, nil
 	case errors.Is(err, uv.ErrLockMissing), errors.Is(err, uv.ErrLockStale), !hasLock:
 	default:
 		warn("uv could not check uv.lock against pyproject.toml, so the image installs uv.lock as committed: " + err.Error())
-		return true, true
+		return true, nil
 	}
 	warn("uv.lock is missing or out of date with pyproject.toml, so the build is running uv lock in the project; commit the uv.lock it writes")
-	lockErr := client.Lock(ctx, project, uv.Stdio{})
-	switch {
-	case lockErr == nil:
-		return true, false
-	case hasLock:
-		warn("uv could not lock the project again, so the image installs uv.lock as committed, without what pyproject.toml changed since: " + lockErr.Error())
-		return true, true
+	if err := client.Lock(ctx, project, uv.Stdio{}); err != nil {
+		return hasLock, err
 	}
-	warn("uv could not lock the project, so the image installs pyproject.toml's dependencies without a lock's versions: " + lockErr.Error())
-	return false, false
+	return false, nil
 }
 
 // uvProblem says why uv could not be used, for a sentence.

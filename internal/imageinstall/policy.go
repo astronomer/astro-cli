@@ -1,7 +1,6 @@
 package imageinstall
 
 import (
-	"errors"
 	"fmt"
 	neturl "net/url"
 	"slices"
@@ -114,10 +113,14 @@ func localPath(pkg *lockedPackage) string {
 	return ""
 }
 
-// ErrLocalSource reports a package the lock takes from a path on this
-// machine, which an image cannot install: its install reads indexes, git and
-// URLs, before the project's files are in it.
-var ErrLocalSource = errors.New("the image cannot install a package from a path on this machine")
+// ErrLocalSource reports a package the lock, or [tool.uv.sources] when there
+// is no lock to install from, takes from a path on this machine. An image
+// cannot install one: its install reads indexes, git and URLs, before the
+// project's files are in it.
+var ErrLocalSource = manifest.ErrLocalSource
+
+// localRemedy is what to do about an ErrLocalSource.
+const localRemedy = "An image installs packages from an index, a git repository or a URL: publish it to an index and route it there with [tool.uv.sources], or point its source at git or a URL"
 
 // projectNames are what the policy reads of pyproject.toml: the names the
 // project lists itself, with whether it gives a version, and the packages a
@@ -353,9 +356,27 @@ func refuseLocal(lock *pylock, leftOut func(name string) bool) error {
 	if len(local) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: uv.lock takes %s from a path, which the image build has no way to reach. "+
-		"An image installs packages from an index, a git repository or a URL: publish it to an index and route it there with [tool.uv.sources], or point its source at git or a URL",
-		ErrLocalSource, strings.Join(local, ", "))
+	return fmt.Errorf("the image %w: uv.lock takes %s from a path, which the image build has no way to reach. %s",
+		ErrLocalSource, strings.Join(local, ", "), localRemedy)
+}
+
+// refuseLocalUnlocked is ErrLocalSource for an install without a lock that
+// matches pyproject.toml. With no lock it takes [project] dependencies as
+// written, and a stale one may name a package from before it moved to a path:
+// either way a local package would be looked up by name on the image's index.
+func refuseLocalUnlocked(pyproject []byte) error {
+	var doc struct {
+		Project struct {
+			Dependencies []string `toml:"dependencies"`
+		} `toml:"project"`
+		Tool struct {
+			UV map[string]any `toml:"uv"`
+		} `toml:"tool"`
+	}
+	if err := toml.Unmarshal(pyproject, &doc); err != nil {
+		return fmt.Errorf("reading pyproject.toml: %w", err)
+	}
+	return manifest.CheckLocalSources(manifest.WithoutAirflow(doc.Project.Dependencies), doc.Tool.UV, "the image", localRemedy)
 }
 
 // pin is name==version, or the bare name for a package with no version.

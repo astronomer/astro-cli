@@ -16,6 +16,7 @@ import (
 	"github.com/astronomer/astro-cli/cmd/cliout"
 	"github.com/astronomer/astro-cli/internal/emenv"
 	"github.com/astronomer/astro-cli/internal/localenv"
+	"github.com/astronomer/astro-cli/internal/pack"
 	"github.com/astronomer/astro-cli/internal/plan"
 	"github.com/astronomer/astro-cli/pkg/checks"
 	"github.com/astronomer/astro-cli/pkg/input"
@@ -195,6 +196,9 @@ func (c *cli) checkTarget(ctx context.Context, target, project string, env []str
 		return c.checkAstroTarget(ctx, project, env, m, r, strict)
 	}
 
+	if err := pack.CheckLocalSources(m, target); err != nil {
+		return checks.TargetReport{Target: target, OpError: err.Error()}
+	}
 	prov, err := c.provisioner(ctx)
 	if err != nil {
 		return checks.TargetReport{Target: target, OpError: err.Error()}
@@ -270,7 +274,16 @@ func (c *cli) check(ctx context.Context, r cliout.Renderer, opts checks.Options,
 // wrong, and joined with the reason there was no interpreter to begin with:
 // "no uv on this machine" alone leaves out that a start would also have fixed
 // this, which for a standalone project is the shorter road.
+//
+// A dependency from a path on this machine is refused before anything is
+// built, though the path is in reach here: the environment is cached under its
+// requirements, so one holding a local package would go on answering for the
+// code it was first built from.
 func (c *cli) checkWithBuiltEnv(ctx context.Context, r cliout.Renderer, opts checks.Options, m *manifest.Manifest) (checks.Result, error) {
+	if err := manifest.CheckLocalSources(m.Project.Dependencies, m.UV.Raw, "the check environment",
+		"Run uv sync in the project first: it installs the package into the project's own .venv, and the check uses that"); err != nil {
+		return checks.Result{}, errors.Join(noInterpreter(opts.ProjectPath), err)
+	}
 	prov, err := c.provisioner(ctx)
 	if err != nil {
 		return checks.Result{}, errors.Join(noInterpreter(opts.ProjectPath), err)

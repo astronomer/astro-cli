@@ -698,3 +698,85 @@ func zipEntryNames(t *testing.T, path string) []string {
 	}
 	return names
 }
+
+// --- local sources -----------------------------------------------------------
+
+// withManifest replaces the project's manifest with one parsed from TOML:
+// [project] dependencies, then the rest of the file.
+func withManifest(t *testing.T, deps, rest string) projectOpt {
+	t.Helper()
+	m, err := manifest.Parse([]byte("[project]\nname = 'demo'\ndependencies = ['apache-airflow==3.1.*', " + deps + "]\n[tool.astro]\n" + rest))
+	require.NoError(t, err)
+	return func(_ string, dst *manifest.Manifest) { *dst = *m }
+}
+
+// A package from a path is refused before anything is written, and before an
+// earlier artifact is cleared: its bare name in the requirements would have
+// the platform install whatever its index has under that name.
+func TestTreeTargetsRefuseALocalSource(t *testing.T) {
+	for _, target := range []Target{NewMWAATarget(), NewComposerTarget()} {
+		for name, source := range map[string]string{
+			"directory": "{ path = 'packages/mylib' }",
+			"wheel":     "{ path = 'dist/mylib-1.0-py3-none-any.whl' }",
+			"editable":  "{ path = 'packages/mylib', editable = true }",
+			"workspace": "{ workspace = true }",
+			"mixed":     "[{ path = 'packages/mylib', marker = \"sys_platform == 'darwin'\" }, { index = 'acme', marker = \"sys_platform == 'linux'\" }]",
+		} {
+			t.Run(target.Name()+"/"+name, func(t *testing.T) {
+				req := newProject(t, withManifest(t, "'My_Lib'", "[tool.uv.sources]\nmy-lib = "+source+"\n"))
+				req.Save = filepath.Join(t.TempDir(), "artifact.zip")
+				_, err := target.Build(context.Background(), req, localrt.Callbacks{})
+				require.ErrorIs(t, err, manifest.ErrLocalSource)
+				assert.Contains(t, err.Error(), "my-lib (")
+				assert.NoDirExists(t, req.OutDir)
+				assert.NoFileExists(t, req.Save)
+
+				writeInto(t, req.OutDir, "earlier", "kept")
+				_, err = target.Build(context.Background(), req, localrt.Callbacks{})
+				require.Error(t, err)
+				assert.Equal(t, "kept", readArtifact(t, req.OutDir, "earlier"))
+			})
+		}
+	}
+}
+
+// gcloud takes no direct references, so only MWAA's refusal offers git or a
+// URL: for Composer they would write the bare name again.
+func TestALocalSourcesRemedyFitsThePlatform(t *testing.T) {
+	req := newProject(t, withManifest(t, "'my-lib'", "[tool.uv.sources]\nmy-lib = { path = 'packages/mylib' }\n"))
+	assert.ErrorContains(t, CheckLocalSources(req.Manifest, TargetMWAA), "MWAA cannot install a package from a path on this machine: [tool.uv.sources] takes my-lib (packages/mylib)")
+	assert.ErrorContains(t, CheckLocalSources(req.Manifest, TargetMWAA), "git or a URL")
+	assert.ErrorContains(t, CheckLocalSources(req.Manifest, TargetComposer), "Composer cannot install")
+	assert.NotContains(t, CheckLocalSources(req.Manifest, TargetComposer).Error(), "git")
+}
+
+// A local source for a package the requirements do not carry refuses nothing:
+// one only a group or an extra lists, and Airflow, which the platform has.
+func TestTreeTargetsBuildPastALocalSourceTheyDoNotWrite(t *testing.T) {
+	for _, target := range []Target{NewMWAATarget(), NewComposerTarget()} {
+		req := newProject(t, withManifest(t, "'pandas'", "[project.optional-dependencies]\nx = ['extra-lib']\n"+
+			"[dependency-groups]\ndev = ['dev-lib']\n"+
+			"[tool.uv.sources]\nextra-lib = { path = 'a' }\ndev-lib = { workspace = true }\napache-airflow = { path = 'airflow' }\n"))
+		res, err := target.Build(context.Background(), req, localrt.Callbacks{})
+		require.NoError(t, err, target.Name())
+		body, err := os.ReadFile(res.DepsFile)
+		require.NoError(t, err)
+		assert.True(t, strings.HasSuffix(string(body), "\npandas\n"), string(body))
+	}
+}
+
+// Index, git and URL sources are written as they were: MWAA's as direct
+// references, Composer's by name, since gcloud takes no direct references.
+func TestTreeTargetsKeepRemoteSources(t *testing.T) {
+	opt := withManifest(t, "'a', 'b', 'c'", "[tool.uv.sources]\na = { index = 'acme' }\nb = { git = 'https://github.com/acme/b' }\nc = { url = 'https://example.com/c.whl' }\n")
+	for target, want := range map[Target]string{
+		NewMWAATarget():     "\na\nb @ git+https://github.com/acme/b\nc @ https://example.com/c.whl\n",
+		NewComposerTarget(): "\na\nb\nc\n",
+	} {
+		res, err := target.Build(context.Background(), newProject(t, opt), localrt.Callbacks{})
+		require.NoError(t, err, target.Name())
+		body, err := os.ReadFile(res.DepsFile)
+		require.NoError(t, err)
+		assert.True(t, strings.HasSuffix(string(body), want), string(body))
+	}
+}

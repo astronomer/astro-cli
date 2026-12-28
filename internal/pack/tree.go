@@ -32,14 +32,18 @@ const checklistName = "ENV_SETUP.md"
 
 // prepareTree validates the request for a tree target and returns a fresh,
 // empty artifact directory. It errors on a nil manifest or a project with no
-// name (the same guards the astro target keeps), and clears any earlier build
-// so a removed dag does not linger.
+// name (the same guards the astro target keeps), or a dependency the platform
+// cannot reach (CheckLocalSources), and clears any earlier build so a removed
+// dag does not linger. Every refusal comes before the directory is touched.
 func prepareTree(req Request, target string) (string, error) {
 	if req.Manifest == nil {
 		return "", errors.New("no manifest to package")
 	}
 	if req.Manifest.Project.Name == "" {
 		return "", errors.New("the project has no name; set [project] name in pyproject.toml")
+	}
+	if err := CheckLocalSources(req.Manifest, target); err != nil {
+		return "", err
 	}
 	outDir := req.OutDir
 	if outDir == "" {
@@ -52,6 +56,22 @@ func prepareTree(req Request, target string) (string, error) {
 		return "", fmt.Errorf("creating the artifact directory %s: %w", outDir, err)
 	}
 	return outDir, nil
+}
+
+// CheckLocalSources refuses a project whose requirements for target, mwaa or
+// composer, name a package from a path on this machine
+// (manifest.CheckLocalSources). `astro local check --target` asks it too,
+// before it installs the same requirements.
+func CheckLocalSources(m *manifest.Manifest, target string) error {
+	platform := "MWAA"
+	remedy := "Publish it to an index the environment installs from and remove its source, point its source at git or a URL, or move its code under dags/"
+	if target == TargetComposer {
+		// gcloud takes no direct references, so a git or URL source is no way
+		// out: composer-requirements.txt would hold the bare name again.
+		platform = "Composer"
+		remedy = "Publish it to an index the environment installs from and remove its source, or move its code under dags/"
+	}
+	return manifest.CheckLocalSources(dropAirflow(m.Project.Dependencies), m.UV.Raw, platform, remedy)
 }
 
 // copyDags copies the project's dags/ into the artifact under dags/. A project
