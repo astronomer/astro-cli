@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
@@ -16,6 +17,20 @@ import (
 )
 
 var errDecode = errors.New("failed to decode response from API")
+
+// escapePathSegment percent-encodes a single Airflow REST API path segment so
+// keys containing '/', '?', '#', spaces, or dot-segments ('.', '..') cannot
+// produce double slashes, break routing, or normalize to parent paths.
+func escapePathSegment(segment string) string {
+	switch segment {
+	case ".":
+		return "%2E"
+	case "..":
+		return "%2E%2E"
+	default:
+		return url.PathEscape(segment)
+	}
+}
 
 // isConflict reports whether err is an HTTP 409 Conflict.
 func isConflict(err error) bool {
@@ -132,7 +147,7 @@ func (c *HTTPClient) UpdateConnection(airflowURL string, conn *Connection) error
 	}
 
 	doOpts := &httputil.DoOptions{
-		Path:   fmt.Sprintf("https://%s/connections/%s", airflowURL, conn.ConnID),
+		Path:   fmt.Sprintf("https://%s/connections/%s", airflowURL, escapePathSegment(conn.ConnID)),
 		Method: http.MethodPatch,
 		Data:   connJSON,
 	}
@@ -181,7 +196,7 @@ func (c *HTTPClient) UpdateVariable(airflowURL string, variable Variable) error 
 	}
 
 	doOpts := &httputil.DoOptions{
-		Path:   fmt.Sprintf("https://%s/variables/%s", airflowURL, variable.Key),
+		Path:   fmt.Sprintf("https://%s/variables/%s", airflowURL, escapePathSegment(variable.Key)),
 		Method: http.MethodPatch,
 		Data:   varJSON,
 	}
@@ -223,7 +238,7 @@ func (c *HTTPClient) CreatePool(airflowURL string, pool Pool) error {
 }
 
 func (c *HTTPClient) UpdatePool(airflowURL string, pool Pool) error {
-	path := fmt.Sprintf("https://%s/pools/%s", airflowURL, pool.Name)
+	path := fmt.Sprintf("https://%s/pools/%s", airflowURL, escapePathSegment(pool.Name))
 
 	// default pool does not allow updating other fields, such as description
 	if pool.Name == "default_pool" {

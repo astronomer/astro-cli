@@ -524,6 +524,117 @@ func (s *Suite) TestUpdateVariable() {
 		s.Error(err)
 		s.Contains(err.Error(), "failed to decode response from API")
 	})
+
+	s.Run("escapes special characters and leading slashes in variable key", func() {
+		cases := []struct {
+			name        string
+			key         string
+			expectedURL string
+		}{
+			{
+				name:        "leading slash",
+				key:         "/test-af-var",
+				expectedURL: "https://test-airflow-url/variables/%2Ftest-af-var",
+			},
+			{
+				name:        "embedded slash",
+				key:         "team/data/key",
+				expectedURL: "https://test-airflow-url/variables/team%2Fdata%2Fkey",
+			},
+			{
+				name:        "space query and fragment",
+				key:         "my var?x=1#frag",
+				expectedURL: "https://test-airflow-url/variables/my%20var%3Fx=1%23frag",
+			},
+			{
+				name:        "single dot segment",
+				key:         ".",
+				expectedURL: "https://test-airflow-url/variables/%2E",
+			},
+			{
+				name:        "double dot segment",
+				key:         "..",
+				expectedURL: "https://test-airflow-url/variables/%2E%2E",
+			},
+			{
+				name:        "parent traversal",
+				key:         "../connections",
+				expectedURL: "https://test-airflow-url/variables/..%2Fconnections",
+			},
+		}
+
+		for _, tc := range cases {
+			s.Run(tc.name, func() {
+				v := Variable{Key: tc.key, Value: "val"}
+				client := testUtil.NewTestClient(func(req *http.Request) *http.Response {
+					s.Equal(http.MethodPatch, req.Method)
+					s.Equal(tc.expectedURL, req.URL.String())
+					responseJSON, err := json.Marshal(mockVarResponse)
+					s.NoError(err)
+					return &http.Response{
+						StatusCode: 200,
+						Body:       io.NopCloser(bytes.NewBuffer(responseJSON)),
+						Header:     make(http.Header),
+					}
+				})
+				airflowClient := NewAirflowClient(client)
+				s.NoError(airflowClient.UpdateVariable("test-airflow-url", v))
+			})
+		}
+	})
+
+	s.Run("create variable 409 fallback escapes leading slash key", func() {
+		v := Variable{Key: "/test-af-var", Value: "val"}
+		var patchURL string
+		client := testUtil.NewTestClient(func(req *http.Request) *http.Response {
+			if req.Method == http.MethodPost {
+				return &http.Response{
+					StatusCode: http.StatusConflict,
+					Body:       io.NopCloser(bytes.NewBufferString("Conflict")),
+					Header:     make(http.Header),
+				}
+			}
+			patchURL = req.URL.String()
+			responseJSON, err := json.Marshal(mockVarResponse)
+			s.NoError(err)
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(bytes.NewBuffer(responseJSON)),
+				Header:     make(http.Header),
+			}
+		})
+		airflowClient := NewAirflowClient(client)
+		s.NoError(airflowClient.CreateVariable("test-airflow-url", v))
+		s.Equal("https://test-airflow-url/variables/%2Ftest-af-var", patchURL)
+	})
+
+	s.Run("escapes connection id and pool name in update paths", func() {
+		conn := &Connection{ConnID: "team/conn?x=1", ConnType: "http"}
+		connClient := testUtil.NewTestClient(func(req *http.Request) *http.Response {
+			s.Equal("https://test-airflow-url/connections/team%2Fconn%3Fx=1", req.URL.String())
+			responseJSON, err := json.Marshal(mockConnResponse)
+			s.NoError(err)
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(bytes.NewBuffer(responseJSON)),
+				Header:     make(http.Header),
+			}
+		})
+		s.NoError(NewAirflowClient(connClient).UpdateConnection("test-airflow-url", conn))
+
+		pool := Pool{Name: "team/gpu pool", Slots: 4}
+		poolClient := testUtil.NewTestClient(func(req *http.Request) *http.Response {
+			s.Equal("https://test-airflow-url/pools/team%2Fgpu%20pool", req.URL.String())
+			responseJSON, err := json.Marshal(mockPoolResponse)
+			s.NoError(err)
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(bytes.NewBuffer(responseJSON)),
+				Header:     make(http.Header),
+			}
+		})
+		s.NoError(NewAirflowClient(poolClient).UpdatePool("test-airflow-url", pool))
+	})
 }
 
 var mockPoolResponse = &Response{
