@@ -433,3 +433,29 @@ func TestPackageNextSteps(t *testing.T) {
 		t.Errorf("the result on stdout carries a next step:\n%s", b.String())
 	}
 }
+
+// A bucket target refuses a dependency from a path as a failure like any
+// other: one error object under json, exit 1, and no dist/ directory.
+func TestPackageRefusesALocalSource(t *testing.T) {
+	for _, target := range []string{pack.TargetMWAA, pack.TargetComposer} {
+		d, out := targetDeps(t)
+		writeCheckManifest(t, d, localSourceManifest)
+		if err := execute(t, d, "package", target, "-o", "json"); err == nil {
+			t.Fatalf("%s: packaged a project it cannot install", target)
+		}
+		var got cliout.ErrorObject
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("%s: want one error object, got %q: %v", target, out, err)
+		}
+		if got.Code != 1 || !strings.Contains(got.Error, "My_Lib (packages/mylib)") {
+			t.Errorf("%s: error object = %+v", target, got)
+		}
+		dir, err := d.WorkingDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "dist")); !os.IsNotExist(err) {
+			t.Errorf("%s: left dist/ behind: %v", target, err)
+		}
+	}
+}

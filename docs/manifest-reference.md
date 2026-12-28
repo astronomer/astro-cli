@@ -712,7 +712,15 @@ It matches the missing module's top-level name exactly against the image's packa
 
 ### Private packages without a Dockerfile
 
-`uv add git+https://github.com/acme/private-lib.git` adds `private-lib` to `dependencies` and its repository to `[tool.uv.sources]`. Standalone mode installs it through uv. A generated image is resolved with uv too, on the host before the build, and installs the commit `uv.lock` recorded for it, as a direct reference, `private-lib @ git+https://github.com/acme/private-lib.git@<commit>`. A check environment cannot read `[tool.uv.sources]`, so `astro local check` writes a dependency whose source is a git repository or a URL as a direct reference with the source's `rev`, `tag` or `branch` and its `subdirectory`. A version on the dependency is dropped there, since a direct reference cannot carry one, and a source limited by `marker`, `extra` or `group`, a `path` and a `workspace` member are left as the bare name. When there is no uv on the host, or uv cannot lock the project (an index or repository it cannot reach), the image installs the dependencies as written and the build says so.
+`uv add git+https://github.com/acme/private-lib.git` adds `private-lib` to `dependencies` and its repository to `[tool.uv.sources]`. Standalone mode installs it through uv. A generated image is resolved with uv too, on the host before the build, and installs the commit `uv.lock` recorded for it, as a direct reference, `private-lib @ git+https://github.com/acme/private-lib.git@<commit>`. A check environment cannot read `[tool.uv.sources]`, so `astro local check` writes a dependency whose source is a git repository or a URL as a direct reference with the source's `rev`, `tag` or `branch` and its `subdirectory`. A version on the dependency is dropped there, since a direct reference cannot carry one, and a source limited by `marker`, `extra` or `group` is left as the bare name. When there is no uv on the host, or uv cannot lock the project (an index or repository it cannot reach), the image installs the dependencies as written and the build says so.
+
+A dependency whose source is a `path` (a directory, a wheel or an sdist, `editable` or not) or a `workspace` member installs only from the project, by uv: standalone mode takes it. Anywhere else its bare name could bring in someone else's package from an index, so what installs outside the project refuses it before it writes or installs anything, naming the package and its path:
+
+- a generated image, with a `uv.lock` or without one
+- `astro package mwaa` and `astro package composer`, and `astro local check --target` for the same platforms
+- `astro local check` in a project with no `.venv` of its own. Run `uv sync` first: the check then uses the project's `.venv`, which has the package.
+
+One local entry in a list of sources is enough to refuse, whatever its `marker`, `extra` or `group` and whatever the other entries name. A source for a package that only a dependency group or `optional-dependencies` lists does not stop `astro package mwaa`, `astro package composer` or a check, since they install `[project] dependencies` alone.
 
 To install from a private repository, give the build a `netrc` secret. The generated build mounts it as `/root/.netrc` while it installs your requirements, and git reads its credentials from there:
 

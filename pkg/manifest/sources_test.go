@@ -1,7 +1,9 @@
 package manifest
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +75,77 @@ func TestRequirementsMatchNamesTheWayPEP503Does(t *testing.T) {
 	want := []string{"apache-airflow==3.3.*", "acme.lib[cli] @ git+https://github.com/acme/lib"}
 	if got := m.Requirements(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Requirements() = %#v, want %#v", got, want)
+	}
+}
+
+func TestCheckLocalSources(t *testing.T) {
+	for name, tc := range map[string]struct {
+		deps, sources string
+		// want are what the refusal names; none is no refusal.
+		want []string
+	}{
+		"directory":       {`"mylib"`, `mylib = { path = "packages/mylib" }`, []string{"mylib (packages/mylib)"}},
+		"wheel":           {`"mylib"`, `mylib = { path = "dist/mylib-1.0-py3-none-any.whl" }`, []string{"mylib (dist/mylib-1.0-py3-none-any.whl)"}},
+		"sdist":           {`"mylib"`, `mylib = { path = "dist/mylib-1.0.tar.gz" }`, []string{"mylib (dist/mylib-1.0.tar.gz)"}},
+		"editable":        {`"mylib"`, `mylib = { path = "../mylib", editable = true }`, []string{"mylib (../mylib)"}},
+		"virtual":         {`"mylib"`, `mylib = { path = "packages/mylib", package = false }`, []string{"mylib (packages/mylib)"}},
+		"workspace":       {`"mylib"`, `mylib = { workspace = true }`, []string{"mylib (workspace member)"}},
+		"requirement":     {`"mylib[cli]>=1 ; python_version >= '3.12'"`, `mylib = { path = "packages/mylib" }`, []string{"mylib (packages/mylib)"}},
+		"spelling":        {`"My_Local.Lib"`, `my-local-lib = { path = "packages/mylib" }`, []string{"my-local-lib (packages/mylib)"}},
+		"source spelling": {`"my-local-lib"`, `My__Local-Lib = { path = "packages/mylib" }`, []string{"My__Local-Lib (packages/mylib)"}},
+		"several, in the dependencies' order": {
+			`"two", "one", "two ; sys_platform == 'linux'"`, "one = { path = \"a\" }\ntwo = { workspace = true }",
+			[]string{"takes two (workspace member), one (a) from a path"},
+		},
+		"list of paths": {
+			`"mylib"`, `mylib = [{ path = "linux.whl", marker = "sys_platform == 'linux'" }, { path = "mac.whl", marker = "sys_platform == 'darwin'" }]`,
+			[]string{"mylib (linux.whl, mac.whl)"},
+		},
+		"list with an index": {
+			`"mylib"`, `mylib = [{ index = "acme", marker = "sys_platform == 'linux'" }, { path = "packages/mylib", marker = "sys_platform == 'darwin'" }]`,
+			[]string{"mylib (packages/mylib)"},
+		},
+		"list with git": {
+			`"mylib"`, `mylib = [{ path = "packages/mylib", marker = "sys_platform == 'darwin'" }, { git = "https://github.com/acme/mylib", marker = "sys_platform == 'linux'" }]`,
+			[]string{"mylib (packages/mylib)"},
+		},
+		"array of tables": {
+			`"mylib"`, "[[tool.uv.sources.mylib]]\npath = \"packages/mylib\"\nmarker = \"sys_platform == 'linux'\"",
+			[]string{"mylib (packages/mylib)"},
+		},
+		// uv locks a project dependency from the path here too.
+		"limited to a group":        {`"mylib"`, `mylib = { path = "packages/mylib", group = "dev" }`, []string{"mylib (packages/mylib)"}},
+		"beside a direct reference": {`"mylib @ https://example.com/mylib.whl"`, `mylib = { path = "packages/mylib" }`, []string{"mylib (packages/mylib)"}},
+
+		"not a dependency": {`"pandas"`, `mylib = { path = "packages/mylib" }`, nil},
+		"index, git and URL": {
+			`"a", "b", "c", "d"`, "a = { index = \"acme\" }\nb = { git = \"https://github.com/acme/b\" }\nc = { url = \"https://example.com/c.whl\" }\n" +
+				"d = [{ index = \"acme\", marker = \"sys_platform == 'linux'\" }, { git = \"https://github.com/acme/d\", marker = \"sys_platform == 'darwin'\" }]", nil,
+		},
+		"no sources": {`"mylib"`, "", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, err := Parse([]byte("[project]\nname = \"etl\"\ndependencies = [\"apache-airflow==3.3.*\", " + tc.deps + "]\n\n" +
+				"[project.optional-dependencies]\nextra = [\"mylib\"]\n\n[dependency-groups]\ndev = [\"mylib\"]\n\n" +
+				"[tool.astro]\n\n[tool.uv.sources]\n" + tc.sources + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = CheckLocalSources(m.Project.Dependencies, m.UV.Raw, "MWAA", "Publish it")
+			if tc.want == nil {
+				if err != nil {
+					t.Errorf("refused: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrLocalSource) {
+				t.Fatalf("CheckLocalSources() = %v, want ErrLocalSource", err)
+			}
+			for _, w := range append(tc.want, "MWAA cannot install", "Publish it") {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("%q does not say %q", err, w)
+				}
+			}
+		})
 	}
 }

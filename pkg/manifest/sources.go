@@ -1,13 +1,84 @@
 package manifest
 
-import "strings"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrLocalSource reports a dependency whose [tool.uv.sources] entry is a path
+// or a workspace member, for an install that runs somewhere the path is not.
+// CheckLocalSources returns it.
+var ErrLocalSource = errors.New("cannot install a package from a path on this machine")
+
+// CheckLocalSources is ErrLocalSource, naming each package and its path, when
+// one of deps has a local source in uv, a [tool.uv] table as decoded (UV.Raw),
+// and nil otherwise. Call it before handing deps, or Requirements, to an
+// install that cannot read [tool.uv.sources]: such a dependency would be its
+// bare name there, and an index may hold someone else's package of that name.
+//
+// deps are the requirements the install gets, so a local source for a package
+// listed only in a dependency group or optional-dependencies refuses nothing,
+// and neither does one for Airflow when the caller leaves it out
+// (WithoutAirflow).
+//
+// installer is what installs them ("MWAA"), and remedy the sentence saying
+// what to do instead.
+func CheckLocalSources(deps []string, uv map[string]any, installer, remedy string) error {
+	sources, _ := uv["sources"].(map[string]any)
+	where := map[string]string{}
+	for pkg, source := range sources {
+		if paths := localPaths(source); len(paths) > 0 {
+			where[DistName(pkg)] = fmt.Sprintf("%s (%s)", pkg, strings.Join(paths, ", "))
+		}
+	}
+	var local []string
+	for _, dep := range deps {
+		name := DistName(dep)
+		if at, ok := where[name]; ok {
+			local = append(local, at)
+			delete(where, name) // name a package listed twice once
+		}
+	}
+	if len(local) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s %w: [tool.uv.sources] takes %s from a path. %s",
+		installer, ErrLocalSource, strings.Join(local, ", "), remedy)
+}
+
+// localPaths are the paths a [tool.uv.sources] entry, one table or a list of
+// them, takes its package from, with "workspace member" for a workspace's,
+// whose path uv finds itself. None when it names only indexes, git and URLs.
+//
+// One local table in a list is enough, whatever the others name and whatever
+// marker, extra or group limits it: a requirement line cannot say which table
+// applies, and uv locks the package from the path in each of those cases, so
+// an image build refuses it too.
+func localPaths(source any) []string {
+	tables, ok := source.([]any)
+	if !ok {
+		tables = []any{source}
+	}
+	var paths []string
+	for _, t := range tables {
+		table, _ := t.(map[string]any)
+		if path, ok := table["path"].(string); ok {
+			paths = append(paths, path)
+		} else if member, _ := table["workspace"].(bool); member {
+			paths = append(paths, "workspace member")
+		}
+	}
+	return paths
+}
 
 // Requirements are [project] dependencies as a requirements file has to state
 // them for an install that cannot read [tool.uv.sources]: a generated image's
 // requirements.txt, or a check's scratch environment. A dependency whose
 // source is a git repository or a URL becomes a PEP 508 direct reference to
 // it, the requirement uv itself resolves the source to. Any other dependency
-// is unchanged.
+// is unchanged, one with a local source included: CheckLocalSources refuses
+// those.
 func (m *Manifest) Requirements() []string {
 	if len(m.UV.DirectURLs) == 0 {
 		return m.Project.Dependencies

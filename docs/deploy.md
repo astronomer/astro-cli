@@ -72,7 +72,7 @@ The image is built by [`pkg/imagebuild`](../pkg/imagebuild/imagebuild.go), the s
 
   **What the image installs: the lock's versions, and the runtime's.** Every generated build (Docker-mode `astro local start`, `astro package astro`, a deploy) resolves the project on the host first (`internal/imageinstall`), with the uv and cache a standalone start uses. The build installs the lists this writes and resolves nothing itself.
 
-  - **The lock.** `uv lock --check`; a missing or stale lock (by uv's reading of `pyproject.toml`) is written again with `uv lock`, with a warning to commit it. If uv can't check (offline, an unreachable index) or can't rewrite it, the committed `uv.lock` installs as it stands, with a warning. The lock is listed with `uv export --frozen --no-dev --no-emit-project --format pylock.toml`.
+  - **The lock.** `uv lock --check`; a missing or stale lock (by uv's reading of `pyproject.toml`) is written again with `uv lock`, with a warning to commit it. If uv can't check (offline, an unreachable index) or can't rewrite it, the committed `uv.lock` installs as it stands, with a warning. A stale lock that can't be rewritten is refused instead when `pyproject.toml` takes a dependency from a path, since the lock may still pin that name from an index. The lock is listed with `uv export --frozen --no-dev --no-emit-project --format pylock.toml`.
   - **The policy.** Each line keeps the lock's environment marker, so the image's installer decides which apply.
     - *Left out:* Airflow and its core, the Task SDK unless the project gives it a version, and whatever the runtime's constraints file pins (SQLAlchemy on Airflow 3). Extras `[project] dependencies` ask of these go into `requirements.txt` by name alone (`apache-airflow[snowflake]`): the image's version stays, and what the extras need installs.
     - *Named by the project* (`dependencies`, `optional-dependencies`, a dependency group): `requirements.txt` at the lock's version, with the extras `[project] dependencies` ask for.
@@ -85,7 +85,7 @@ The image is built by [`pkg/imagebuild`](../pkg/imagebuild/imagebuild.go), the s
     - Everything else installs by name through the image's own index, whichever index the lock took it from.
     - A path source or workspace member is refused before the build: the image can't reach it, and its name on an index could be someone else's package.
     - A user or password in a URL is dropped from the lists, with a warning (an ssh user like `ssh://git@github.com/…` is kept); the build authenticates with the `netrc` secret.
-  - **No lock.** With no uv on the host, no lock uv can write, or a lock uv can't read, the build warns and installs `[project] dependencies` as written, without Airflow, after a `--find-links` line per routed index (`manifest.UV.IndexPagesFor`). A lock never fails the build.
+  - **No lock.** With no uv on the host, no lock uv can write, or a lock uv can't read, the build warns and installs `[project] dependencies` as written, without Airflow, after a `--find-links` line per routed index (`manifest.UV.IndexPagesFor`). A missing lock never fails the build, but a path source or workspace member among those dependencies is refused here too (`manifest.CheckLocalSources`).
   - **The result.** The image matches the lock exactly when the lock was resolved under the runtime's versions (the freeze pins `astro` writes into `[tool.uv] constraint-dependencies`); otherwise the project's own packages are at the lock's versions and the rest at the runtime's.
   - A `pkg/imagebuild` caller passes the lists as `Request.Install`; one that passes none (an older Astro Desktop) gets the dependencies and packages as written.
 
@@ -271,6 +271,10 @@ Composer reads `dags/` and `plugins/` from its bucket, but takes PyPI packages a
 
 The next steps it prints: `gcloud composer environments storage dags import --environment=<env> --location=<region> --source=…/dags` (and `… plugins import` when plugins ship), then `gcloud composer environments update <env> --location=<region> --update-pypi-packages-from-file …/composer-requirements.txt`.
 
+### Local packages
+
+Neither target can install a package from a path on your machine. When `[tool.uv.sources]` gives one of `[project] dependencies` a `path` or `workspace` source, both stop with exit code 1, naming the package and its path, before the artifact directory is cleared or written (`manifest.CheckLocalSources`; [which sources count](manifest-reference.md#private-packages-without-a-dockerfile)). Publish the package to an index the environment installs from, or move its code under `dags/`. For MWAA, a git or URL source works too: `requirements.txt` carries it as a direct reference. `composer-requirements.txt` has only names, since gcloud takes no direct references.
+
 ### Pre-flight: `astro local check --target`
 
 `astro local check --target <name>` checks the project against the Airflow a platform actually runs, before an upload. It maps the manifest's Airflow pin to a version the target offers (from [`pkg/platformversions`](../pkg/platformversions)), builds a scratch virtualenv with that Airflow and the project's dependencies, and runs the same DAG checks as a plain `astro local check`: import errors, duplicate DAG ids, slow parses.
@@ -279,6 +283,7 @@ The next steps it prints: `gcloud composer environments storage dags import --en
 - **Mapping:** a pin the platform offers resolves to it. A pin it does not offer maps *down* to the closest lower version, with a note naming both, because that is what would run there. A pin below everything it offers is an error.
 - **MWAA constraints:** `--target mwaa` also resolves the dependencies with uv against MWAA's published constraints for the matched version. A conflict fails the target with uv's message. When the constraints cannot be fetched, that step is skipped with a note and the DAG checks still stand. Composer has no published constraints, so it has no such step.
 - **Python:** MWAA's Airflow 3 runs Python 3.12 and the check provisions it. Composer does not publish its Python, so the check uses the default interpreter and notes the skew.
+- **Local packages:** a dependency from a `path` or `workspace` source fails the `mwaa` and `composer` targets as an operational problem (exit code 2), with the message `astro package` gives. Nothing is installed.
 - **Cache:** scratch environments live under the astro cache directory (`check-venvs/`), keyed by Airflow, Python and the full requirement set. The check prints whether it is reusing one or provisioning one. Unused ones are removed after 14 days.
 - **Exit codes:** `0` clean, `1` findings (or an MWAA constraints conflict), `2` an operational problem. With several targets the worst code wins.
 - **`--output json`:** one object per target per line: `target`, `airflow_checked`, `mapped_from`, `notes`, `constraints`, `findings`, `dags`, `errors`, `warnings`, `error`.

@@ -250,11 +250,51 @@ func TestFillInstallsAStaleLockUvCannotRelock(t *testing.T) {
 	require.NotNil(t, req.Install)
 }
 
+// Without a lock the image installs [project] dependencies as written, where a
+// local package would be its bare name on the image's index, and a stale lock
+// may pin it by name from before it moved to a path. So each way of having no
+// current lock refuses one, and installs a project whose only local source is
+// for a package it does not list, or for Airflow.
+func TestFillRefusesALocalSourceWithoutALock(t *testing.T) {
+	const (
+		head    = "[project]\nname = 'p'\ndependencies = ['apache-airflow==3.1.*', 'my-lib']\n[tool.uv.sources]\n"
+		local   = head + "My_Lib = { path = 'packages/mylib' }\n"
+		allowed = head + "dev-lib = { path = 'packages/dev' }\napache-airflow = { path = 'airflow' }\n"
+	)
+	for name, tc := range map[string]struct {
+		uv   func(context.Context) (UV, error)
+		lock string
+	}{
+		"no uv": {uv: func(context.Context) (UV, error) { return nil, uv.ErrNotFound }},
+		"uv cannot lock": {uv: func(context.Context) (UV, error) {
+			return &fakeUV{check: uv.ErrLockMissing, lock: errors.New("no solution")}, nil
+		}},
+		"uv cannot relock a stale lock": {lock: "version = 1\n", uv: func(context.Context) (UV, error) {
+			return &fakeUV{check: uv.ErrLockStale, lock: errors.New("no solution"), pylock: "[[packages]]\nname = 'my-lib'\nversion = '1.0'\n"}, nil
+		}},
+		"uv cannot read the lock": {lock: "version = 1\n", uv: func(context.Context) (UV, error) {
+			return &fakeUV{check: errors.New("offline"), export: errors.New("unreadable")}, nil
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := Resolver{UV: tc.uv}
+			req := imagebuild.Request{ManifestDir: project(t, local, tc.lock)}
+			err := r.Fill(t.Context(), &req, nil)
+			require.ErrorIs(t, err, ErrLocalSource)
+			assert.Contains(t, err.Error(), "the image cannot install a package from a path on this machine: [tool.uv.sources] takes My_Lib (packages/mylib)")
+
+			_, warnings := fill(t, r, project(t, allowed, tc.lock))
+			assert.NotEmpty(t, warnings)
+		})
+	}
+}
+
 // fakeUV answers the check with check and the lock with lock, and exports
-// pylock, recording each call and the project it was for.
+// pylock and export, recording each call and the project it was for.
 type fakeUV struct {
 	check  error
 	lock   error
+	export error
 	pylock string
 	calls  []string
 }
@@ -271,7 +311,7 @@ func (f *fakeUV) Lock(_ context.Context, project string, _ uv.Stdio) error {
 
 func (f *fakeUV) ExportPylock(_ context.Context, project string) ([]byte, error) {
 	f.calls = append(f.calls, "export "+project)
-	return []byte(f.pylock), nil
+	return []byte(f.pylock), f.export
 }
 
 // Without uv the request installs as written, and the build says why.

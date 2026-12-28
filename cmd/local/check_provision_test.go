@@ -273,3 +273,77 @@ func TestCheckJSONIsUnchangedForAProjectWithItsOwnEnvironment(t *testing.T) {
 		t.Errorf("the key should be omitted when it is false: %q", out.String())
 	}
 }
+
+// localSourceManifest is a project with a dependency from a path.
+const localSourceManifest = "[project]\nname = 'demo'\ndependencies = ['apache-airflow==3.1.*', 'my-lib']\n[tool.astro]\n" +
+	"[tool.uv.sources]\nMy_Lib = { path = 'packages/mylib' }\n"
+
+// A check environment is built outside the project, where a local package is a
+// name to look up on an index. The check refuses it with no verdict, before
+// anything is provisioned, in the plain check and for every target.
+func TestCheckRefusesALocalSourceBeforeProvisioning(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Run uv sync in the project"},
+		{[]string{"--target", "astro"}, "Run uv sync in the project"},
+		{[]string{"--target", "mwaa"}, "MWAA cannot install"},
+		{[]string{"--target", "composer"}, "Composer cannot install"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			d, out := targetDeps(t)
+			writeCheckManifest(t, d, localSourceManifest)
+			d.Checks = stubParser{err: checks.ErrNoInterpreter}
+			d.Provisioner = func(context.Context) (checks.Provisioner, error) {
+				t.Error("asked for a provisioner")
+				return nil, errors.New("not reached")
+			}
+			err := execute(t, d, append([]string{"local", "check"}, tc.args...)...)
+			var exit *cliout.ExitError
+			if !errors.As(err, &exit) || exit.Code != checks.ExitEnvNotReady {
+				t.Fatalf("want exit %d, got %v", checks.ExitEnvNotReady, err)
+			}
+			for _, want := range []string{"My_Lib (packages/mylib)", tc.want} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("output does not say %q: %q", want, out.String())
+				}
+			}
+		})
+	}
+}
+
+// The project's own environment has the package, installed by uv, so a plain
+// check there runs.
+func TestCheckRunsALocalSourceInTheProjectsOwnEnvironment(t *testing.T) {
+	d, out := targetDeps(t)
+	writeCheckManifest(t, d, localSourceManifest)
+	if err := execute(t, d, "local", "check"); err != nil {
+		t.Fatalf("check: %v\n%s", err, out)
+	}
+}
+
+// A local source for a package only a dependency group lists never reaches a
+// check environment, so it refuses nothing.
+func TestCheckProvisionsPastAGroupsLocalSource(t *testing.T) {
+	for _, args := range [][]string{nil, {"--target", "mwaa,composer"}} {
+		d, out := targetDeps(t)
+		writeCheckManifest(t, d, strings.Replace(localSourceManifest, "'my-lib']\n", "'pandas']\n[dependency-groups]\ndev = ['my-lib']\n", 1))
+		d.Checks = stubParser{err: checks.ErrNoInterpreter}
+		if err := execute(t, d, append([]string{"local", "check"}, args...)...); err != nil {
+			t.Errorf("check %v: %v\n%s", args, err, out)
+		}
+	}
+}
+
+// writeCheckManifest replaces the pyproject.toml of d's project.
+func writeCheckManifest(t *testing.T, d Deps, manifest string) {
+	t.Helper()
+	dir, err := d.WorkingDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
