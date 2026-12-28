@@ -338,6 +338,202 @@ else
   fail "GITHUB_TOKEN is not sent on every request"
 fi
 
+# --- wget-only fallback (no curl on PATH) ---
+# Build a minimal PATH directory containing POSIX tools + stub uname + stub wget
+# (and no curl) so godownloader.sh exercises the wget path in github_api.
+mkdir -p "$work/stub-wget" "$work/stub-none"
+for tool in awk cat cut grep head mktemp rm sed sort tail tr wc; do
+  tool_path=$(command -v "$tool")
+  ln -sf "$tool_path" "$work/stub-wget/$tool"
+  ln -sf "$tool_path" "$work/stub-none/$tool"
+done
+cp "$work/stub/uname" "$work/stub-wget/uname"
+cp "$work/stub/uname" "$work/stub-none/uname"
+
+cat >"$work/stub-wget/wget" <<'EOF'
+#!/bin/sh
+# Stubs GNU/busybox wget (-q -S [--header H] -O FILE URL).
+# Writes HTTP status + headers to stderr (with CRLF like real servers) and
+# writes the response body to -O only on HTTP 200 (like busybox/GNU wget
+# without --content-on-error).
+out_file=
+url=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -O)
+      out_file=$2
+      shift 2
+      ;;
+    --header)
+      case "$2" in
+        "Authorization: Bearer "*) echo "$2" >>"$STUB_API/auth-log" ;;
+      esac
+      shift 2
+      ;;
+    --header=*)
+      hdr=${1#--header=}
+      case "$hdr" in
+        "Authorization: Bearer "*) echo "$hdr" >>"$STUB_API/auth-log" ;;
+      esac
+      shift
+      ;;
+    -q | -S | -qS | -Sq)
+      shift
+      ;;
+    https://*)
+      url=$1
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+case "$url" in
+  https://api.github.com/*) ;;
+  *)
+    printf '  HTTP/1.1 404 Not Found\r\n' >&2
+    exit 1
+    ;;
+esac
+
+echo "${url#https://api.github.com/}" >>"$STUB_API/requests"
+case "$url" in
+  */git/matching-refs/tags/*) key=refs-${url##*/} ;;
+  */releases/tags/*) key=tags-${url##*/} ;;
+  *) key=none ;;
+esac
+
+if [ -f "$STUB_API/status-$key" ]; then
+  status=$(cat "$STUB_API/status-$key")
+  case "$status" in
+    000)
+      echo "wget: can't connect to remote host: Connection refused" >&2
+      exit 1
+      ;;
+    403)
+      printf '  HTTP/1.1 403 Forbidden\r\n' >&2
+      printf '  X-RateLimit-Remaining: 0\r\n' >&2
+      exit 1
+      ;;
+    *)
+      printf '  HTTP/1.1 %s Server Error\r\n' "$status" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+write_body() {
+  if [ "$out_file" = "-" ] || [ -z "$out_file" ]; then
+    cat
+  else
+    cat >"$out_file"
+  fi
+}
+
+case "$key" in
+  refs-*)
+    want=${key#refs-}
+    printf '  HTTP/1.1 200 OK\r\n' >&2
+    {
+      echo '['
+      awk -v want="$want" 'index($0, want) == 1' "$STUB_API/all-tags" | LC_ALL=C sort |
+        awk '{ if (NR > 1) print "  },"; print "  {"; print "    \"ref\": \"refs/tags/" $0 "\"," ; print "    \"object\": { \"type\": \"tag\" }" }
+          END { if (NR) print "  }" }'
+      echo ']'
+    } | write_body
+    exit 0
+    ;;
+  tags-*)
+    if [ -f "$STUB_API/$key" ]; then
+      # Simulate a redirect before 200 to verify the last HTTP status line wins.
+      printf '  HTTP/1.1 301 Moved Permanently\r\n' >&2
+      printf '  HTTP/1.1 200 OK\r\n' >&2
+      write_body <"$STUB_API/$key"
+      exit 0
+    else
+      printf '  HTTP/1.1 404 Not Found\r\n' >&2
+      exit 1
+    fi
+    ;;
+  *)
+    printf '  HTTP/1.1 404 Not Found\r\n' >&2
+    exit 1
+    ;;
+esac
+EOF
+chmod +x "$work/stub-wget/wget"
+
+resolve_wget() {
+  local shell_bin
+  shell_bin=$(command -v "$1")
+  rm -f "$api/requests"
+  PATH="$work/stub-wget" STUB_API="$api" TMPDIR="$work/tmp" \
+    "$shell_bin" "$root/godownloader.sh" -b "$work/bin" "$2" 2>"$work/stderr" >/dev/null || true
+  sed -n 's/.*found version: [^ ]* for \([^/]*\)\/.*/\1/p' "$work/stderr"
+}
+
+check_wget() {
+  local want=$1 arg=$2 calls=${3:-} says=${4:-} shell got n
+  for shell in "${shells[@]}"; do
+    got=$(resolve_wget "$shell" "$arg")
+    n=$(requests)
+    if [ "$got" != "$want" ]; then
+      fail "[$shell/wget] '$arg': want '${want:-<failure>}', got '${got:-<failure>}'"
+    elif [ -n "$calls" ] && [ "$n" != "$calls" ]; then
+      fail "[$shell/wget] '$arg': want $calls API requests, made $n"
+    elif [ -n "$says" ] && ! grep -qF "$says" "$work/stderr"; then
+      fail "[$shell/wget] '$arg': stderr does not say '$says'"
+    else
+      echo "ok   [$shell/wget] '$arg' -> ${got:-<failure>} ($n requests)"
+    fi
+  done
+}
+
+# Exact tag, partial version, 404 fallback, and unknown tag with wget only
+check_wget v1.46.0 v1.46.0 1
+check_wget v1.46.0 1.46.0 1
+check_wget v1.46.9 v1.46 3
+check_wget v0.6.1 v0.6 3
+check_wget v2.0.0-nightly.20261014 v2 3
+check_wget '' v1.99.0 1
+
+# 403 rate limit (via header, empty body), 502, and no network with wget only
+echo 403 >"$api/status-tags-v1.46.10"
+check_wget '' v1.46 2 'rate limit exceeded; set GITHUB_TOKEN'
+rm "$api/status-tags-v1.46.10"
+
+echo 502 >"$api/status-refs-v1.46."
+check_wget '' v1.46 1 'HTTP 502'
+rm "$api/status-refs-v1.46."
+
+echo 000 >"$api/status-refs-v1.46."
+check_wget '' v1.46 1 'could not reach GitHub (api.github.com)'
+rm "$api/status-refs-v1.46."
+
+# GITHUB_TOKEN is sent on every wget API request
+rm -f "$api/auth-log"
+GITHUB_TOKEN=secret resolve_wget sh v1.46 >/dev/null
+if [ "$(sort -u "$api/auth-log" 2>/dev/null)" = "Authorization: Bearer secret" ] &&
+  [ "$(wc -l <"$api/auth-log" | tr -d ' ')" = "$(requests)" ]; then
+  echo "ok   [wget] GITHUB_TOKEN is sent"
+else
+  fail "[wget] GITHUB_TOKEN is not sent on every request"
+fi
+
+# Neither curl nor wget on PATH reports a clear error
+for shell in "${shells[@]}"; do
+  shell_bin=$(command -v "$shell")
+  PATH="$work/stub-none" TMPDIR="$work/tmp" \
+    "$shell_bin" "$root/godownloader.sh" -b "$work/bin" v1.46.0 2>"$work/stderr" >/dev/null || true
+  if grep -qF 'curl or wget is required to look up versions on GitHub' "$work/stderr"; then
+    echo "ok   [$shell/no-http] reports missing curl/wget"
+  else
+    fail "[$shell/no-http] missing expected curl/wget error message"
+  fi
+done
+
 if [ -n "$(ls -A "$work/bin" 2>/dev/null)" ]; then
   fail "something was installed into $work/bin"
 fi
